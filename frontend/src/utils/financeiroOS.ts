@@ -10,7 +10,7 @@ const numero = (v: unknown) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-/** Valor cobrado do cliente (já com desconto). Mesma regra da meta (calcularFaturamentoBrutoOrdens). */
+/** Valor cobrado do cliente (já com desconto). Mesma regra de calcularFaturamentoBrutoOrdens. */
 export const valorBrutoOS = (os: OrdemServico) => numero(os.orcamentoCalculado?.valorTotalOrcamento ?? os.valor_total);
 
 /** O que entrou na conta, já sem as taxas da maquininha. */

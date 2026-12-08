@@ -76,7 +76,7 @@ const LISTAGENS: { id: Listagem; titulo: string; descricao: string; Icone: Lucid
 ];
 const LISTAGEM_POR_ID = Object.fromEntries(LISTAGENS.map((l) => [l.id, l])) as Record<Listagem, (typeof LISTAGENS)[number]>;
 
-/** Botão "Meta Financeira" do cabeçalho: abre um painel suspenso com o resumo da meta do mês. */
+/** Botão "Meta de lucro" do cabeçalho: abre um painel suspenso com o resumo da meta do mês. */
 const PopoverMeta: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [aberto, setAberto] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -113,7 +113,7 @@ const PopoverMeta: React.FC<{ children: React.ReactNode }> = ({ children }) => {
           <circle cx="12" cy="12" r="5" />
           <circle cx="12" cy="12" r="1" />
         </svg>
-        Meta Financeira
+        Meta de lucro
         <svg className={`w-3.5 h-3.5 transition-transform ${aberto ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
         </svg>
@@ -122,7 +122,7 @@ const PopoverMeta: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       {aberto && (
         <div
           role="dialog"
-          aria-label="Meta Financeira"
+          aria-label="Meta de lucro"
           className="absolute inset-x-0 sm:left-auto sm:right-0 sm:top-full mt-2 sm:w-[22rem] max-w-[calc(100vw-2rem)] z-30 p-4 bg-[#0c101a] border border-zinc-700/80 rounded-xl shadow-2xl shadow-black/50"
         >
           {children}
@@ -398,7 +398,7 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
       setVersaoMeta((v) => v + 1);
       setMetaInput(formatarValor(valorSalvo));
       setEditandoMeta(false);
-      // Avisa o Dashboard para atualizar o card "Meta de faturamento"
+      // Avisa o Dashboard para atualizar o card "Meta de lucro"
       window.dispatchEvent(new Event('storage_configs_updated'));
       setMetaSalvaFeedback(true);
       setTimeout(() => setMetaSalvaFeedback(false), 3000);
@@ -679,7 +679,7 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
           </p>
         </div>
 
-        {/* Controles: Listagens, Meta Financeira, Seletor de Período, Intervalo Personalizado e Botão de Exportação */}
+        {/* Controles: Listagens, Meta de lucro, Seletor de Período, Intervalo Personalizado e Botão de Exportação */}
         <div className="relative flex flex-wrap items-center gap-2 shrink-0">
           <SeletorCaixa opcoes={caixa.opcoes} valor={caixa.escopo} onChange={caixa.setEscopo} />
           {temVendas && (
@@ -706,9 +706,9 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
             }}
           />
           <PopoverMeta>
-            <h3 className="text-sm font-bold text-white">Meta Financeira — {resumoMeta.rotuloCompetencia}</h3>
+            <h3 className="text-sm font-bold text-white">Meta de lucro — {resumoMeta.rotuloCompetencia}</h3>
             <p className="text-[11px] text-zinc-400 mt-0.5">
-              Meta mensal exibida no Painel. O progresso reinicia a cada novo mês.
+              Meta mensal de lucro (recebido menos custos), exibida no Painel. O progresso reinicia a cada novo mês.
               {caixa.opcoes.length > 0 && (caixa.todos ? ' Soma das metas de todos os caixas.' : ` Caixa: ${caixa.grupoEscopo?.nome || ''}.`)}
             </p>
 
@@ -718,7 +718,7 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
                 <p className="text-sm font-extrabold text-white mt-1 truncate">R$ {formatarValor(metaFinanceira)}</p>
               </div>
               <div className="p-3 bg-[#080c14] border border-zinc-800/80 rounded-xl min-w-0">
-                <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Valor alcançado</span>
+                <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Lucro alcançado</span>
                 <p className="text-sm font-extrabold text-emerald-400 mt-1 truncate">R$ {formatarValor(valorAlcancadoMeta)}</p>
               </div>
               <div className="p-3 bg-[#080c14] border border-zinc-800/80 rounded-xl min-w-0">

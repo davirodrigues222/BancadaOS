@@ -91,12 +91,12 @@ export const AbaFinanceiro: React.FC<Props> = ({ config, alterar, metaInput, set
         <div>
           <h3 className="text-sm font-bold text-white">Meta e recebimento</h3>
           <p className="text-xs text-zinc-400 mt-0.5">
-            A meta mensal aparece no Painel e em Análises e relatórios. A chave PIX aparece na Nova OS quando o pagamento for PIX.
+            A meta mensal de lucro (valor recebido menos custos de peça, frete, garantia e aparelhos) aparece no Painel e em Análises e relatórios. A chave PIX aparece na Nova OS quando o pagamento for PIX.
           </p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Campo
-            label="Meta mensal de faturamento (R$)"
+            label="Meta mensal de lucro (R$)"
             erro={erroMeta}
             dica={caixaMeta ? `Vale para o mês atual, no caixa ${caixaMeta} (troque a loja no topo para outro caixa).` : 'Vale para o mês atual.'}
           >

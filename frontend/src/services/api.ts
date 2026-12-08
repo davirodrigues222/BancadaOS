@@ -8,6 +8,7 @@ import { apagarArquivosDaOS } from './fotosOS';
 import { listarPecasEstoque } from './estoque';
 import { listarDespesasSeDisponivel } from './despesas';
 import { obterIdLojaAtiva } from './lojaAtiva';
+import { lucroOS, somar } from '../utils/financeiroOS';
 
 // ==========================================
 // 1. ISOLAMENTO DE CONFIGURAÇÕES, TEMA, METAS E IDENTIDADE VISUAL POR CONTA
@@ -1191,7 +1192,8 @@ export function calcularResumoMetaFinanceira(
       : obterChaveCompetenciaMensal();
 
   const ordensDoPeriodo = filtrarOrdensPorCompetenciaMensal(ordens, competencia).filter(contaNoFaturamento);
-  const valorAlcancado = calcularFaturamentoBrutoOrdens(ordensDoPeriodo);
+  // Meta de lucro: o mesmo lucro do Painel e de Relatórios (líquido recebido − custos de peça, frete, garantia e aparelhos)
+  const valorAlcancado = Math.round(somar(ordensDoPeriodo, lucroOS) * 100) / 100;
 
   const metaBruta =
     opcoes?.metaOverride !== undefined

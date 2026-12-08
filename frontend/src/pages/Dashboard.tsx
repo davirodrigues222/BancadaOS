@@ -18,11 +18,18 @@ import { LogoPassando } from '../components/LogoPassando';
 import type { OrdemServico, StatusOS } from '../types';
 import type { AbaSistema } from '../services/acesso';
 import { formatarValor } from '../utils/formatadores';
-import { contaComoAtendimento, custosOS, ehVendaAparelho, somar, valorLiquidoOS } from '../utils/financeiroOS';
+import { contaComoAtendimento, custosOS, ehVendaAparelho, somar, valorBrutoOS, valorLiquidoOS } from '../utils/financeiroOS';
 import { listarVendasSeDisponivel, vendasComoOrdens } from '../services/vendasVitrine';
 import { useOperador } from '../contexts/OperadorContext';
 import { type PecaEstoque, listarPecasEstoqueBaixo } from '../services/estoque';
 import { type Despesa, listarDespesasSeDisponivel, situacaoDespesa, somarDespesas } from '../services/despesas';
+import { type AnuncioVitrine, listarAnuncios } from '../services/vitrine';
+import { type RetornoVitrine, listarRetornosSeDisponivel, retornoEmAndamento } from '../services/retornosVitrine';
+import { CardGiratorio, type SlideCardGiratorio } from '../components/CardGiratorio';
+import { CalendarX, Clock, CreditCard, ShieldAlert, ShoppingCart, Smartphone, Target, Wallet } from 'lucide-react';
+
+const ICONE_CARD = 'w-3.5 h-3.5 sm:w-4 sm:h-4';
+const dois = (n: number) => String(n).padStart(2, '0');
 
 interface Props {
   onNavigate?: (tab: AbaSistema) => void;
@@ -38,6 +45,9 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
   // Peças sem estoque ou com estoque baixo (vazio se o estoque não estiver ativado)
   const [estoqueBaixoTodos, setEstoqueBaixo] = useState<PecaEstoque[]>([]);
   const [despesasVencidasTodas, setDespesasVencidas] = useState<Despesa[]>([]);
+  // Aparelhos à venda e retornos de aparelhos (vazios sem o módulo ou sem permissão)
+  const [anunciosTodos, setAnunciosTodos] = useState<AnuncioVitrine[]>([]);
+  const [retornosTodos, setRetornosTodos] = useState<RetornoVitrine[]>([]);
   // Lojas separadas: o painel mostra o caixa escolhido (começa no da loja ativa; dono e administrador
   // podem ver outro caixa ou todos somados)
   const caixa = useEscopoCaixa();
@@ -59,6 +69,10 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
       const [data, listaVendas] = await Promise.all([buscarOrdensServico(forcar), listarVendasSeDisponivel()]);
       setOrdens(data);
       setVendas(vendasComoOrdens(listaVendas));
+      listarAnuncios()
+        .then(setAnunciosTodos)
+        .catch(() => setAnunciosTodos([]));
+      listarRetornosSeDisponivel().then(setRetornosTodos);
     } catch (err: any) {
       console.error('Erro ao carregar Dashboard:', err);
       setErroCarregamento(err?.message || 'Verifique a conexão e tente novamente.');
@@ -89,7 +103,6 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
     () => filtrarOrdensPorCompetenciaMensal(listaFinanceira).filter(contaNoFaturamento),
     [listaFinanceira]
   );
-  const vendasDoMes = financeiroDoMes.filter((os) => ehVendaAparelho(os) && contaComoAtendimento(os)).length;
 
   // Nome do Responsável para a Saudação
   const primeiroNome = useMemo(() => {
@@ -188,7 +201,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
     [listaFinanceira, session, versaoConfig, caixa]
   );
 
-  const faturamentoMes = resumoMeta.valorAlcancado;
+  const faturamentoMes = useMemo(() => somar(financeiroDoMes, valorBrutoOS), [financeiroDoMes]);
 
   // Lucro real: o que entrou de fato (líquido, já sem as taxas da maquininha) menos os custos
   // (peça, frete e garantia). Mesmas funções de Análises e relatórios (utils/financeiroOS).
@@ -254,6 +267,187 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
       }).length,
     [listaOrdens]
   );
+
+  // ================= QUADRADOS QUE GIRAM (3º: operação; 4º: dinheiro) =================
+  const podeAparelhos = pode('tela_aparelhos');
+  const mesStr = hojeStr.slice(0, 7);
+
+  // OS com a previsão de entrega vencida (ainda não prontas)
+  const ordensAtrasadas = useMemo(
+    () =>
+      listaOrdens
+        .filter((os) => !['PRONTO', 'ENTREGUE', 'CANCELADO', 'RASCUNHO'].includes(os.status_os))
+        .map((os) => ({ os, previsao: diaLocalDaData(os.data_prevista_entrega || os.checklistEntrada?.__dataPrevistaEntrega) }))
+        .filter((x) => !!x.previsao && x.previsao < hojeStr),
+    [listaOrdens, hojeStr]
+  );
+  const maiorAtrasoDias = ordensAtrasadas.reduce(
+    (max, x) => Math.max(max, Math.round((Date.parse(`${hojeStr}T12:00:00`) - Date.parse(`${x.previsao}T12:00:00`)) / 86400000)),
+    0
+  );
+
+  // Retornos em garantia: de aparelhos vendidos (em andamento) e de OS (registrados no mês)
+  const retornosAparelhoAbertos = useMemo(
+    () => caixa.filtrar(retornosTodos).filter(retornoEmAndamento).length,
+    [retornosTodos, caixa]
+  );
+  const retornosOSNoMes = useMemo(
+    () =>
+      listaOrdens.reduce(
+        (n, os) => n + (os.garantia?.listaRetornos || []).filter((r) => diaLocalDaData(r.dataRetorno).slice(0, 7) === mesStr).length,
+        0
+      ),
+    [listaOrdens, mesStr]
+  );
+
+  // Aparelhos à venda disponíveis no caixa
+  const estoqueAparelhos = useMemo(() => {
+    const lista = caixa.filtrar(anunciosTodos).filter((a) => a.disponiveis > 0);
+    return {
+      unidades: lista.reduce((s, a) => s + a.disponiveis, 0),
+      modelos: lista.length,
+      valor: lista.reduce((s, a) => s + a.valor_cliente * a.disponiveis, 0),
+    };
+  }, [anunciosTodos, caixa]);
+
+  // Recebido hoje: OS entregues hoje e vendas/movimentos de aparelhos de hoje, por forma de pagamento
+  const recebidoHoje = useMemo(() => {
+    const porForma = new Map<string, number>();
+    listaFinanceira
+      .filter(contaNoFaturamento)
+      .filter((os) =>
+        ehVendaAparelho(os)
+          ? diaLocalDaData(os.data_abertura) === hojeStr
+          : os.status_os === 'ENTREGUE' && diaLocalDaData(os.data_conclusao) === hojeStr
+      )
+      .forEach((os) => {
+        const pagamentos = os.pagamentos?.length ? os.pagamentos : os.orcamentoCalculado?.pagamentos || [];
+        if (pagamentos.length) {
+          pagamentos.forEach((p) => porForma.set(p.forma || 'Não informada', (porForma.get(p.forma || 'Não informada') || 0) + Number(p.valor || 0)));
+        } else {
+          const forma = os.formaPagamento || os.forma_pagamento || 'Não informada';
+          porForma.set(forma, (porForma.get(forma) || 0) + valorBrutoOS(os));
+        }
+      });
+    const formas = [...porForma.entries()].filter(([, v]) => Math.abs(v) >= 0.01).sort((a, b) => b[1] - a[1]);
+    return { total: formas.reduce((s, [, v]) => s + v, 0), formas };
+  }, [listaFinanceira, hojeStr]);
+
+  // Vendas de aparelhos (sem os ajustes de retorno)
+  const vendasAparelhos = useMemo(() => {
+    const ehVenda = (os: OrdemServico) => ehVendaAparelho(os) && contaComoAtendimento(os);
+    const hoje = listaFinanceira.filter((os) => ehVenda(os) && contaNoFaturamento(os) && diaLocalDaData(os.data_abertura) === hojeStr);
+    const mes = financeiroDoMes.filter(ehVenda);
+    const qtd = (l: OrdemServico[]) => l.reduce((s, os) => s + (os.quantidadeAparelhos || 1), 0);
+    return {
+      qtdHoje: qtd(hoje),
+      valorHoje: somar(hoje, valorBrutoOS),
+      qtdMes: qtd(mes),
+      valorMes: somar(mes, valorBrutoOS),
+    };
+  }, [listaFinanceira, financeiroDoMes, hojeStr]);
+  const faturamentoAparelhosMes = useMemo(() => somar(financeiroDoMes.filter(ehVendaAparelho), valorBrutoOS), [financeiroDoMes]);
+
+  const slidesOperacao: SlideCardGiratorio[] = [
+    {
+      chave: 'peca',
+      titulo: 'Aguard. peça',
+      icone: <Clock className={ICONE_CARD} />,
+      valor: dois(ordensAguardandoPeca.length),
+      detalhe:
+        ordensAguardandoPeca.length === 0
+          ? 'Nenhuma OS parada'
+          : fornecedoresAguardados > 0
+          ? `${fornecedoresAguardados} ${fornecedoresAguardados === 1 ? 'fornecedor' : 'fornecedores'}`
+          : 'Fornecedor não informado',
+    },
+    {
+      chave: 'atrasadas',
+      titulo: 'OS atrasadas',
+      icone: <CalendarX className={ICONE_CARD} />,
+      cor: ordensAtrasadas.length > 0 ? 'vermelho' : 'verde',
+      valor: dois(ordensAtrasadas.length),
+      detalhe:
+        ordensAtrasadas.length === 0
+          ? 'Tudo dentro da previsão'
+          : `A mais atrasada: ${maiorAtrasoDias} ${maiorAtrasoDias === 1 ? 'dia' : 'dias'}`,
+    },
+    {
+      chave: 'retornos',
+      titulo: 'Retornos em garantia',
+      icone: <ShieldAlert className={ICONE_CARD} />,
+      cor: (podeAparelhos ? retornosAparelhoAbertos : retornosOSNoMes) > 0 ? 'vermelho' : 'verde',
+      valor: dois(podeAparelhos ? retornosAparelhoAbertos : retornosOSNoMes),
+      detalhe: podeAparelhos
+        ? `de aparelhos em andamento · ${retornosOSNoMes} de OS no mês`
+        : `${retornosOSNoMes === 1 ? 'retorno' : 'retornos'} de OS no mês`,
+    },
+    podeAparelhos
+      ? {
+          chave: 'estoque',
+          titulo: 'Aparelhos à venda',
+          icone: <Smartphone className={ICONE_CARD} />,
+          valor: dois(estoqueAparelhos.unidades),
+          detalhe: [
+            veFinanceiro
+              ? `R$ ${formatarValor(estoqueAparelhos.valor)} na vitrine`
+              : `${estoqueAparelhos.modelos} ${estoqueAparelhos.modelos === 1 ? 'modelo' : 'modelos'}`,
+            estoqueBaixo.length > 0 && `${estoqueBaixo.length} ${estoqueBaixo.length === 1 ? 'peça' : 'peças'} abaixo do mínimo`,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        }
+      : {
+          chave: 'estoque',
+          titulo: 'Estoque de peças',
+          icone: <Smartphone className={ICONE_CARD} />,
+          cor: estoqueBaixo.length > 0 ? 'vermelho' : 'azul',
+          valor: dois(estoqueBaixo.length),
+          detalhe: estoqueBaixo.length > 0 ? 'peças abaixo do mínimo' : 'Nenhuma peça abaixo do mínimo',
+        },
+  ];
+
+  const textoFormas = recebidoHoje.formas.map(([forma, v]) => `${forma} R$ ${formatarValor(v)}`).join(' · ');
+  const slidesDinheiro: SlideCardGiratorio[] = [
+    {
+      chave: 'faturamento',
+      titulo: 'Faturamento (mês)',
+      icone: <CreditCard className={ICONE_CARD} />,
+      valor: `R$ ${formatarValor(faturamentoMes)}`,
+      valorLongo: true,
+      detalhe: `Lucro R$ ${formatarValor(lucroLiquidoReal)}${faturamentoAparelhosMes ? ` · aparelhos R$ ${formatarValor(faturamentoAparelhosMes)}` : ''}`,
+    },
+    {
+      chave: 'hoje',
+      titulo: 'Recebido hoje',
+      icone: <Wallet className={ICONE_CARD} />,
+      cor: 'verde',
+      valor: `R$ ${formatarValor(recebidoHoje.total)}`,
+      valorLongo: true,
+      detalhe: textoFormas || 'Nenhum recebimento hoje',
+      dica: textoFormas ? `${textoFormas} (OS entregues e vendas de aparelhos de hoje)` : undefined,
+    },
+    {
+      chave: 'aparelhos',
+      titulo: 'Aparelhos vendidos hoje',
+      icone: <ShoppingCart className={ICONE_CARD} />,
+      cor: 'verde',
+      valor: dois(vendasAparelhos.qtdHoje),
+      detalhe: `R$ ${formatarValor(vendasAparelhos.valorHoje)} hoje · ${vendasAparelhos.qtdMes} no mês (R$ ${formatarValor(vendasAparelhos.valorMes)})`,
+    },
+    {
+      chave: 'meta',
+      titulo: 'Meta de lucro',
+      icone: <Target className={ICONE_CARD} />,
+      cor: resumoMeta.metaBatida ? 'verde' : 'azul',
+      valor: resumoMeta.metaConfigurada ? `${resumoMeta.percentualAtingido.toLocaleString('pt-BR')}%` : '--',
+      detalhe: !resumoMeta.metaConfigurada
+        ? 'Defina a meta em Configurações'
+        : resumoMeta.metaBatida
+        ? `Meta batida${resumoMeta.valorExcedente > 0 ? ` · +R$ ${formatarValor(resumoMeta.valorExcedente)}` : ''}`
+        : `Faltam R$ ${formatarValor(resumoMeta.valorRestante)} de R$ ${formatarValor(resumoMeta.metaDefinida)}`,
+    },
+  ];
 
   // Formatação de data da tabela (ex: "17 out, 09:42")
   const formatarDataEntrada = (dataIso?: string) => {
@@ -478,49 +672,12 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
           </p>
         </div>
 
-        {/* Card 3: Aguardando Peça */}
-        <div className="bg-[#0c101a] border border-zinc-800/80 rounded-xl sm:rounded-2xl p-3 sm:p-5 relative overflow-hidden shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] sm:text-xs font-medium text-zinc-400 truncate">Aguard. peça</span>
-            <div className="p-1 sm:p-2 rounded-md sm:rounded-lg bg-blue-500/10 text-blue-400 border border-blue-500/20 shrink-0">
-              <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
-            </div>
-          </div>
-          <h3 className="text-xl sm:text-3xl font-extrabold text-white mt-1.5 sm:mt-3 tracking-tight">
-            {String(ordensAguardandoPeca.length).padStart(2, '0')}
-          </h3>
-          <p className="text-[10px] sm:text-[11px] text-zinc-400 mt-1 sm:mt-2 font-medium truncate">
-            {ordensAguardandoPeca.length === 0
-              ? 'Nenhum atraso'
-              : fornecedoresAguardados > 0
-              ? `${fornecedoresAguardados} ${fornecedoresAguardados === 1 ? 'fornecedor' : 'fornecedores'}`
-              : 'Fornecedor não informado'}
-          </p>
-        </div>
+        {/* Card 3: operação (gira entre aguardando peça, atrasadas, retornos e estoque) */}
+        <CardGiratorio slides={slidesOperacao} />
 
-        {/* Card 4: Faturamento do mês (acesso financeiro) ou Ordens do mês (demais funcionários) */}
+        {/* Card 4: dinheiro (gira; acesso financeiro) ou Ordens do mês (demais funcionários) */}
         {veFinanceiro ? (
-          <div className="bg-[#0c101a] border border-zinc-800/80 rounded-xl sm:rounded-2xl p-3 sm:p-5 relative overflow-hidden shadow-sm flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] sm:text-xs font-medium text-zinc-400 truncate">Faturamento (mês)</span>
-              <div className="p-1 sm:p-2 rounded-md sm:rounded-lg bg-blue-500/10 text-blue-400 border border-blue-500/20 shrink-0">
-                <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                  <rect x="2" y="4" width="20" height="16" rx="2" />
-                  <line x1="2" y1="10" x2="22" y2="10" />
-                </svg>
-              </div>
-            </div>
-            <h3 className="text-base sm:text-3xl font-extrabold text-white mt-1.5 sm:mt-3 tracking-tight truncate">
-              R$ {formatarValor(faturamentoMes)}
-            </h3>
-            <p className="text-[10px] sm:text-[11px] text-zinc-400 mt-1 sm:mt-2 font-medium truncate">
-              Lucro R$ {formatarValor(lucroLiquidoReal)}
-              {vendasDoMes > 0 && ` · inclui ${vendasDoMes} ${vendasDoMes === 1 ? 'venda' : 'vendas'} de aparelhos`}
-            </p>
-          </div>
+          <CardGiratorio slides={slidesDinheiro} atrasoInicial={4000} />
         ) : (
           <div className="bg-[#0c101a] border border-zinc-800/80 rounded-xl sm:rounded-2xl p-3 sm:p-5 relative overflow-hidden shadow-sm flex flex-col justify-between">
             <div className="flex items-center justify-between">
@@ -663,7 +820,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
           )}
         </div>
 
-        {/* Coluna Direita (5 colunas): Cards "Hoje na Loja" e "Meta de Faturamento" distribuídos com mesma proporção */}
+        {/* Coluna Direita (5 colunas): Cards "Hoje na Loja" e "Meta de lucro" distribuídos com mesma proporção */}
         <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4 sm:gap-6 min-w-0 h-full">
           {/* Card 2: Hoje na loja */}
           <div className="bg-[#0c101a] border border-zinc-800/80 rounded-2xl overflow-hidden shadow-sm flex flex-col justify-between">
@@ -716,7 +873,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
             </div>
           </div>
 
-          {/* Card 3: Meta de faturamento (acesso financeiro) ou Conclusão das ordens do mês */}
+          {/* Card 3: Meta de lucro (acesso financeiro) ou Conclusão das ordens do mês */}
           {veFinanceiro ? (
             <div className="bg-[#0c101a] border border-zinc-800/80 rounded-2xl overflow-hidden shadow-sm flex flex-col justify-between">
               <div className="px-5 py-4 border-b border-zinc-800/80 flex items-center justify-between gap-2">
@@ -727,7 +884,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
                     </svg>
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-white leading-tight truncate">Meta de faturamento</p>
+                    <p className="text-sm font-bold text-white leading-tight truncate">Meta de lucro</p>
                     <p className="text-[11px] text-zinc-400 truncate first-letter:uppercase">{resumoMeta.rotuloCompetencia}</p>
                   </div>
                 </div>
@@ -746,7 +903,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
                 <div className="grid grid-cols-2 gap-3">
                   <div className="p-3 rounded-xl bg-[#080c14] border border-zinc-800/80">
                     <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
-                      ALCANÇADO NO MÊS
+                      LUCRO NO MÊS
                     </span>
                     <h4 className="text-lg sm:text-xl font-extrabold text-white mt-1 truncate">
                       R$ {formatarValor(resumoMeta.valorAlcancado)}

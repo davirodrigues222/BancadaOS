@@ -114,6 +114,28 @@ input[type="radio"]:focus-visible {
   }
 }
 
+/* Painel: troca de informação nos quadrados que giram (components/CardGiratorio) */
+@keyframes card-giratorio-entrar {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.card-giratorio-entrar {
+  animation: card-giratorio-entrar 0.45s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-giratorio-entrar {
+    animation: none;
+  }
+}
+
 /* Detalhes da OS: brilho que corre na linha da etapa atual, indo para a próxima etapa */
 @keyframes etapa-carregando {
   from {

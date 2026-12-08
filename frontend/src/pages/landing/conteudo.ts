@@ -65,7 +65,7 @@ export const RECURSOS = [
   {
     icone: ICONES.grafico,
     titulo: 'Metas e relatórios',
-    texto: 'Meta de faturamento do mês, lucro líquido, ticket médio e relatórios por dia, mês, ano ou período — com exportação em CSV.',
+    texto: 'Meta de lucro do mês, faturamento, lucro líquido, ticket médio e relatórios por dia, mês, ano ou período — com exportação em CSV.',
   },
   {
     icone: ICONES.loja,
