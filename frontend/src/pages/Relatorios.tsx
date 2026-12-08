@@ -18,10 +18,26 @@ import { baixarCsv } from '../utils/csv';
 import type { OrdemServico } from '../types';
 import { formaSemParcelas } from '../services/formasPagamentoOS';
 // Mesmas fórmulas do Painel: a soma das linhas da auditoria sempre bate com os cards
-import { custoFreteOS, custoGarantiaOS, custoPecaOS, custosOS, somar, valorBrutoOS, valorLiquidoOS, valorTaxasOS } from '../utils/financeiroOS';
+import {
+  custoAparelhosOS,
+  contaComoAtendimento,
+  custoFreteOS,
+  custoGarantiaOS,
+  custoPecaOS,
+  custosOS,
+  ehVendaAparelho,
+  somar,
+  valorBrutoOS,
+  valorLiquidoOS,
+  valorTaxasOS,
+} from '../utils/financeiroOS';
+import { listarVendasSeDisponivel, vendasComoOrdens } from '../services/vendasVitrine';
 import { formatarDataOS, formatarValor } from '../utils/formatadores';
 import { StatusBadge } from '../components/StatusBadge';
 import { type Despesa, listarDespesasSeDisponivel, somarDespesas } from '../services/despesas';
+import { useEscopoCaixa } from '../contexts/LojaAtivaContext';
+import { SeletorCaixa } from '../components/SeletorCaixa';
+import { chaveMetaDoCaixa, metaDosCaixas } from '../services/lojaAtiva';
 
 type FiltroPeriodo = 'HOJE' | 'ATUAL' | 'ANTERIOR' | 'ANO_ATUAL' | 'TODOS' | 'PERSONALIZADO';
 
@@ -273,12 +289,33 @@ const PLACEHOLDER_BUSCA: Record<Exclude<Detalhamento, 'NENHUM'>, string> = {
   FLUXO: 'Buscar indicador...',
 };
 
+/** Origem dos números: ordens de serviço, venda de aparelhos ou as duas somadas. */
+type Origem = 'TUDO' | 'OS' | 'APARELHOS';
+const ROTULO_ORIGEM: Record<Origem, string> = { TUDO: 'OS + aparelhos', OS: 'Ordens de serviço', APARELHOS: 'Venda de aparelhos' };
+
 export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrirDespesas }) => {
-  const [ordens, setOrdens] = useState<OrdemServico[]>([]);
+  const [ordensTodas, setOrdens] = useState<OrdemServico[]>([]);
   // Despesas da loja (aluguel, salários...): o vencimento ao meio-dia local entra no mesmo filtro de período
-  const [despesas, setDespesas] = useState<(Despesa & { data_abertura: string })[]>([]);
+  const [despesasTodas, setDespesas] = useState<(Despesa & { data_abertura: string })[]>([]);
+  // Lojas separadas: relatório do caixa escolhido (começa no da loja ativa; dono e administrador podem
+  // ver outro caixa ou todos somados)
+  const caixa = useEscopoCaixa();
+  const [origem, setOrigem] = useState<Origem>('TUDO');
+  // Meta: sempre OS + vendas de aparelhos do caixa; os demais números seguem o filtro de origem
+  const ordensCaixa = useMemo(() => caixa.filtrar(ordensTodas), [ordensTodas, caixa]);
+  const ordens = useMemo(
+    () => (origem === 'TUDO' ? ordensCaixa : ordensCaixa.filter((os) => ehVendaAparelho(os) === (origem === 'APARELHOS'))),
+    [ordensCaixa, origem]
+  );
+  const temVendas = useMemo(() => ordensTodas.some(ehVendaAparelho), [ordensTodas]);
+  const despesas = useMemo(() => caixa.filtrar(despesasTodas), [despesasTodas, caixa]);
   const [loading, setLoading] = useState(true);
-  const [metaFinanceira, setMetaFinanceira] = useState<number>(() => obterMetaFinanceiraConta());
+  // Meta do caixa escolhido (em todos os caixas, a soma das metas; aí não dá para editar)
+  const [versaoMeta, setVersaoMeta] = useState(0);
+  const metaFinanceira = useMemo(
+    () => metaDosCaixas(caixa.gruposNoEscopo, (chaveCaixa) => obterMetaFinanceiraConta({ chaveCaixa })),
+    [versaoMeta, caixa]
+  );
   const [metaInput, setMetaInput] = useState<string>(() => formatarValor(obterMetaFinanceiraConta()));
   const [editandoMeta, setEditandoMeta] = useState(false);
   const [salvandoMeta, setSalvandoMeta] = useState(false);
@@ -300,8 +337,12 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
     setLoading(true);
     setErroCarregamento(null);
     try {
-      const [data, listaDespesas] = await Promise.all([buscarOrdensServico(forcar), listarDespesasSeDisponivel()]);
-      setOrdens(data);
+      const [data, listaDespesas, vendas] = await Promise.all([
+        buscarOrdensServico(forcar),
+        listarDespesasSeDisponivel(),
+        listarVendasSeDisponivel(),
+      ]);
+      setOrdens([...data, ...vendasComoOrdens(vendas)]);
       setDespesas(listaDespesas.map((d) => ({ ...d, data_abertura: `${d.data}T12:00:00` })));
     } catch (err: any) {
       console.error('Erro ao buscar relatórios:', err);
@@ -321,15 +362,15 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
 
   // Mantém a meta sincronizada com a conta ativa (troca de conta ou alteração em outra tela)
   useEffect(() => {
-    const atualizarMeta = () => setMetaFinanceira(obterMetaFinanceiraConta());
+    const atualizarMeta = () => setVersaoMeta((v) => v + 1);
     window.addEventListener('storage_configs_updated', atualizarMeta);
     return () => window.removeEventListener('storage_configs_updated', atualizarMeta);
   }, []);
 
   // Meta mensal: considera apenas as OS abertas no mês atual (reinicia quando o mês vira)
   const resumoMeta = useMemo(
-    () => calcularResumoMetaFinanceira(ordens, { metaOverride: metaFinanceira }),
-    [ordens, metaFinanceira]
+    () => calcularResumoMetaFinanceira(ordensCaixa, { metaOverride: metaFinanceira }),
+    [ordensCaixa, metaFinanceira]
   );
   const valorAlcancadoMeta = resumoMeta.valorAlcancado;
   const percentualMetaReal = resumoMeta.percentualAtingido;
@@ -353,8 +394,8 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
     setSalvandoMeta(true);
     setErroMeta(null);
     try {
-      const { valorSalvo } = await salvarMetaFinanceiraConta(validacao.valor);
-      setMetaFinanceira(valorSalvo);
+      const { valorSalvo } = await salvarMetaFinanceiraConta(validacao.valor, { chaveCaixa: chaveMetaDoCaixa(caixa.grupoEscopo) });
+      setVersaoMeta((v) => v + 1);
       setMetaInput(formatarValor(valorSalvo));
       setEditandoMeta(false);
       // Avisa o Dashboard para atualizar o card "Meta de faturamento"
@@ -426,6 +467,9 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
   const custoPecas = useMemo(() => somar(ordensFiltradas, custoPecaOS), [ordensFiltradas]);
   const custoFretes = useMemo(() => somar(ordensFiltradas, custoFreteOS), [ordensFiltradas]);
   const custoGarantias = useMemo(() => somar(ordensFiltradas, custoGarantiaOS), [ordensFiltradas]);
+  const custoAparelhos = useMemo(() => somar(ordensFiltradas, custoAparelhosOS), [ordensFiltradas]);
+  const vendasPeriodo = useMemo(() => ordensFiltradas.filter((os) => ehVendaAparelho(os) && contaComoAtendimento(os)), [ordensFiltradas]);
+  const aparelhosVendidos = useMemo(() => vendasPeriodo.reduce((s, v) => s + (v.quantidadeAparelhos || 0), 0), [vendasPeriodo]);
   const totalTaxas = useMemo(() => somar(ordensFiltradas, valorTaxasOS), [ordensFiltradas]);
 
   // Bruto, taxas e líquido por forma de pagamento, das que mais faturaram para as que menos
@@ -496,7 +540,10 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
         }`
       : ROTULO_PERIODO[mesSelecionado];
 
-  const custosTotais = custoPecas + custoFretes + custoGarantias;
+  const custosTotais = custoPecas + custoFretes + custoGarantias + custoAparelhos;
+  const rotuloCustos =
+    origem === 'APARELHOS' ? 'Aparelhos vendidos e brindes' : temVendas && origem === 'TUDO' ? 'Peças, fretes, garantias e aparelhos' : 'Peças, fretes e garantias';
+  const rotuloLucro = origem === 'APARELHOS' ? 'Lucro das vendas' : temVendas && origem === 'TUDO' ? 'Lucro (OS + aparelhos)' : 'Lucro das OS';
 
   // 3. Lucro Líquido Real e Margem
   const lucroLiquido = faturamentoLiquido - custosTotais;
@@ -526,13 +573,14 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
   })();
 
   // 4. Ticket Médio e Quantidade de Atendimentos
-  const totalAtendimentos = ordensFiltradas.length;
+  const totalAtendimentos = ordensFiltradas.filter(contaComoAtendimento).length;
   const ticketMedio = totalAtendimentos > 0 ? faturamentoLiquido / totalAtendimentos : 0;
 
   // Percentuais de Composição dos Custos
   const percentPecas = custosTotais > 0 ? Math.round((custoPecas / custosTotais) * 100) : 0;
   const percentFretes = custosTotais > 0 ? Math.round((custoFretes / custosTotais) * 100) : 0;
   const percentGarantias = custosTotais > 0 ? Math.round((custoGarantias / custosTotais) * 100) : 0;
+  const percentAparelhos = custosTotais > 0 ? Math.round((custoAparelhos / custosTotais) * 100) : 0;
 
   // CÁLCULO DE RECEITA POR SEMANA (Dividido em 5 semanas do mês)
   const dadosSemanas = useMemo(() => {
@@ -581,9 +629,10 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
     // Mesmas funções dos cards: o CSV soma exatamente os totais da tela
     baixarCsv(
       `relatorio_financeiro_${diaLocalDaData(new Date().toISOString())}.csv`,
-      ['Numero OS', 'Cliente', 'Aparelho', 'Servico', 'Data Abertura', 'Status', 'Forma Pagamento', 'Valor Bruto',
-        'Taxas Maquininha', 'Valor Liquido', 'Custo Peca', 'Frete', 'Garantia', 'Lucro Liquido'],
+      ['Origem', 'Numero', 'Cliente', 'Aparelho', 'Servico', 'Data Abertura', 'Status', 'Forma Pagamento', 'Valor Bruto',
+        'Taxas Maquininha', 'Valor Liquido', 'Custo Peca', 'Frete', 'Garantia', 'Custo Aparelhos e Brindes', 'Lucro Liquido'],
       ordensFiltradas.map((os) => [
+        os.movimentoRetorno ? 'Retorno em garantia (aparelho)' : ehVendaAparelho(os) ? 'Venda de aparelhos' : 'OS',
         String(os.numero_os || ''),
         os.cliente?.nome,
         os.aparelho?.modelo,
@@ -597,6 +646,7 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
         custoPecaOS(os),
         custoFreteOS(os),
         custoGarantiaOS(os),
+        custoAparelhosOS(os),
         valorLiquidoOS(os) - custosOS(os),
       ]),
     );
@@ -631,6 +681,23 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
 
         {/* Controles: Listagens, Meta Financeira, Seletor de Período, Intervalo Personalizado e Botão de Exportação */}
         <div className="relative flex flex-wrap items-center gap-2 shrink-0">
+          <SeletorCaixa opcoes={caixa.opcoes} valor={caixa.escopo} onChange={caixa.setEscopo} />
+          {temVendas && (
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-zinc-400">
+              <span className="shrink-0">Origem</span>
+              <select
+                value={origem}
+                onChange={(e) => setOrigem(e.target.value as Origem)}
+                className="bg-[#080c14] border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold text-zinc-100 focus:outline-none focus:border-blue-500"
+              >
+                {(Object.keys(ROTULO_ORIGEM) as Origem[]).map((o) => (
+                  <option key={o} value={o}>
+                    {ROTULO_ORIGEM[o]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <MenuListagens
             atual={detalhamento}
             onEscolher={(d) => {
@@ -640,7 +707,10 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
           />
           <PopoverMeta>
             <h3 className="text-sm font-bold text-white">Meta Financeira — {resumoMeta.rotuloCompetencia}</h3>
-            <p className="text-[11px] text-zinc-400 mt-0.5">Meta mensal exibida no Painel. O progresso reinicia a cada novo mês.</p>
+            <p className="text-[11px] text-zinc-400 mt-0.5">
+              Meta mensal exibida no Painel. O progresso reinicia a cada novo mês.
+              {caixa.opcoes.length > 0 && (caixa.todos ? ' Soma das metas de todos os caixas.' : ` Caixa: ${caixa.grupoEscopo?.nome || ''}.`)}
+            </p>
 
             <div className="grid grid-cols-2 gap-2 mt-4">
               <div className="p-3 bg-[#080c14] border border-zinc-800/80 rounded-xl min-w-0">
@@ -714,6 +784,8 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
                   Cancelar
                 </button>
               </div>
+            ) : caixa.todos ? (
+              <p className="mt-4 text-[11px] text-zinc-500">Para editar, escolha um caixa.</p>
             ) : (
               <button
                 onClick={iniciarEdicaoMeta}
@@ -816,7 +888,7 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
             R$ {formatarValor(custosTotais)}
           </h3>
           <p className="text-[10px] sm:text-[11px] text-zinc-400 mt-1 sm:mt-2 font-medium truncate">
-            Peças, fretes e garantias
+            {rotuloCustos}
           </p>
         </div>
 
@@ -856,7 +928,9 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
             R$ {formatarValor(ticketMedio)}
           </h3>
           <p className="text-[10px] sm:text-[11px] text-zinc-400 mt-1 sm:mt-2 font-medium truncate">
-            {totalAtendimentos} {totalAtendimentos === 1 ? 'atendimento' : 'atendimentos'}
+            {vendasPeriodo.length > 0
+              ? `${totalAtendimentos - vendasPeriodo.length} OS · ${vendasPeriodo.length} ${vendasPeriodo.length === 1 ? 'venda' : 'vendas'} (${aparelhosVendidos} ${aparelhosVendidos === 1 ? 'aparelho' : 'aparelhos'})`
+              : `${totalAtendimentos} ${totalAtendimentos === 1 ? 'atendimento' : 'atendimentos'}`}
           </p>
         </div>
       </div>
@@ -865,7 +939,7 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
       <div className="bg-[#0c101a] border border-zinc-800/80 rounded-xl sm:rounded-2xl p-3 sm:p-5 shadow-sm flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-6 min-w-0">
         <div className="grid grid-cols-3 gap-2 sm:gap-4 flex-1 min-w-0">
           {[
-            { rotulo: 'Lucro das OS', valor: lucroLiquido, cor: 'text-white', sinal: '' },
+            { rotulo: rotuloLucro, valor: lucroLiquido, cor: 'text-white', sinal: '' },
             { rotulo: 'Despesas da loja', valor: totalDespesas, cor: 'text-rose-400', sinal: '−' },
             { rotulo: 'Resultado da loja', valor: resultadoLoja, cor: resultadoLoja >= 0 ? 'text-emerald-400' : 'text-rose-400', sinal: '=' },
           ].map((c) => (
@@ -997,8 +1071,8 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
                     { rotulo: 'Faturamento bruto', valor: faturamentoBruto, tipo: 'inicio', dica: 'O que foi cobrado dos clientes' },
                     { rotulo: 'Taxas de maquininha', valor: totalTaxas, tipo: 'menos', dica: 'Retido pelas operadoras de cartão' },
                     { rotulo: 'Líquido recebido', valor: faturamentoLiquido, tipo: 'igual', dica: 'O que entrou na conta' },
-                    { rotulo: 'Custos das OS', valor: custosTotais, tipo: 'menos', dica: 'Peças, fretes e garantias' },
-                    { rotulo: 'Lucro das OS', valor: lucroLiquido, tipo: 'igual', dica: `${margemLucro.replace('.', ',')}% de margem sobre o líquido` },
+                    { rotulo: 'Custos', valor: custosTotais, tipo: 'menos', dica: rotuloCustos },
+                    { rotulo: rotuloLucro, valor: lucroLiquido, tipo: 'igual', dica: `${margemLucro.replace('.', ',')}% de margem sobre o líquido` },
                     { rotulo: 'Despesas da loja', valor: totalDespesas, tipo: 'menos', dica: 'Aluguel, salários, contas...' },
                     { rotulo: 'Resultado da loja', valor: resultadoLoja, tipo: 'final', dica: 'O que sobrou no período' },
                   ].map((etapa) => {
@@ -1343,6 +1417,22 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
                   />
                 </div>
               </div>
+
+              {/* Item 4: Aparelhos vendidos e brindes (Verde) */}
+              {custoAparelhos > 0 && (
+                <div>
+                  <div className="flex items-center justify-between text-xs mb-2">
+                    <span className="font-medium text-zinc-300">Aparelhos vendidos e brindes</span>
+                    <div className="space-x-2">
+                      <span className="font-bold text-white">R$ {formatarValor(custoAparelhos)}</span>
+                      <span className="text-zinc-400 font-semibold">{percentAparelhos}%</span>
+                    </div>
+                  </div>
+                  <div className="w-full bg-zinc-800/80 rounded-full h-2.5 overflow-hidden">
+                    <div className="bg-emerald-600 h-full rounded-full transition-all duration-500" style={{ width: `${percentAparelhos}%` }} />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

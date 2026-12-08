@@ -32,6 +32,7 @@ import {
 } from '../../components/cadastros/ui';
 import { useOperador } from '../../contexts/OperadorContext';
 import { formatarValor } from '../../utils/formatadores';
+import { useAoTrocarCaixa, useLojaAtiva } from '../../contexts/LojaAtivaContext';
 
 const FORM_VAZIO = {
   nome: '',
@@ -74,6 +75,8 @@ const dataHora = (iso: string) =>
 export const EstoqueCadastro: React.FC = () => {
   const { pode } = useOperador();
   const veCustos = pode('tela_relatorios');
+  // Lojas separadas: só as peças do caixa da loja ativa (peça nova entra na loja ativa)
+  const { filtrarCaixa } = useLojaAtiva();
 
   const [pecas, setPecas] = useState<PecaEstoque[]>([]);
   const [fornecedores, setFornecedores] = useState<Fornecedor[]>([]);
@@ -97,7 +100,7 @@ export const EstoqueCadastro: React.FC = () => {
   const carregar = async () => {
     try {
       const [lista, forn] = await Promise.all([listarPecasEstoque(), listarFornecedores().catch(() => [])]);
-      setPecas(lista);
+      setPecas(filtrarCaixa(lista));
       setFornecedores(forn);
       setAusente(false);
     } catch (e: any) {
@@ -111,6 +114,7 @@ export const EstoqueCadastro: React.FC = () => {
   useEffect(() => {
     carregar();
   }, []);
+  useAoTrocarCaixa(() => carregar());
 
   // Histórico da peça aberta nos detalhes
   useEffect(() => {

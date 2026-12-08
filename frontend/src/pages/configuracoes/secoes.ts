@@ -23,6 +23,11 @@ export const SECOES_CONFIGURACAO: { id: SecaoConfiguracao; rotulo: string; descr
     descricao: 'Modelos de mensagem enviados ao cliente a partir das Ordens de serviço.',
   },
   {
+    id: 'vitrine',
+    rotulo: 'Vitrine de aparelhos',
+    descricao: 'WhatsApp que recebe os interessados, parcelamento mostrado na vitrine, garantia e termos da venda de aparelhos e transferência entre lojas.',
+  },
+  {
     id: 'avaliacoes',
     rotulo: 'Avaliações no Google',
     descricao: 'Link de avaliação do Google Meu Negócio e a mensagem que pede a avaliação depois da entrega.',

@@ -10,14 +10,15 @@ const FORMATOS: { id: FormatoImpressao; titulo: string; descricao: string }[] = 
   { id: 'TERMICA_80', titulo: 'Bobina térmica 80 mm', descricao: 'Layout estreito em uma coluna para impressora de cupom.' },
 ];
 
-export const AbaDadosLoja: React.FC<PropsAba> = ({ config, alterar }) => (
+export const AbaDadosLoja: React.FC<PropsAba> = ({ config, alterar, lojaPropria }) => (
   <div className="space-y-6">
     <div className={cardCls}>
       <div>
-        <h3 className="text-sm font-bold text-white">Dados cadastrais</h3>
+        <h3 className="text-sm font-bold text-white">Dados cadastrais{lojaPropria ? ` · ${lojaPropria}` : ''}</h3>
         <p className="text-xs text-zinc-400 mt-0.5">
-          Impressos no cabeçalho e no rodapé do comprovante de entrada e da certidão de garantia. Ao salvar a loja principal
-          em Cadastros › Lojas, o nome, o CNPJ, o telefone e o endereço de lá substituem os daqui.
+          {lojaPropria
+            ? 'Dados só desta loja, impressos nos documentos dela. O horário de funcionamento vale para todas as lojas.'
+            : 'Impressos no cabeçalho e no rodapé do comprovante de entrada e da certidão de garantia. Ao salvar a loja principal em Cadastros › Lojas, o nome, o CNPJ, o telefone e o endereço de lá substituem os daqui.'}
         </p>
       </div>
 
@@ -82,18 +83,23 @@ export const AbaDadosLoja: React.FC<PropsAba> = ({ config, alterar }) => (
             className={inputCls()}
           />
         </Campo>
-        <Campo label="Endereço completo" className="md:col-span-6">
+        <Campo
+          label="Endereço completo"
+          dica={lojaPropria ? 'O endereço desta loja é editado em Cadastros › Lojas.' : undefined}
+          className="md:col-span-6"
+        >
           <input
             value={config.endereco}
             onChange={(e) => alterar({ endereco: e.target.value })}
             placeholder="Rua, número, bairro, cidade - UF"
             autoComplete="off"
-            className={inputCls()}
+            disabled={!!lojaPropria}
+            className={`${inputCls()} disabled:opacity-60`}
           />
         </Campo>
         <Campo
           label="Horário de funcionamento"
-          dica="Impresso no rodapé dos documentos para orientar o cliente na retirada."
+          dica={`Impresso no rodapé dos documentos para orientar o cliente na retirada.${lojaPropria ? ' Vale para todas as lojas.' : ''}`}
           className="md:col-span-6"
         >
           <input

@@ -13,7 +13,7 @@ import {
   type TemaVisual,
 } from '../services/api';
 import { useFeedback } from '../components/cadastros/ui';
-import { formatarValor } from '../utils/formatadores';
+import { formatarValor, validarTelefone } from '../utils/formatadores';
 import { prepararLogoAnimacao } from '../utils/logoAnimacao';
 import type { SecaoCadastro, SecaoConfiguracao } from '../types';
 import { SECOES_CONFIGURACAO } from './configuracoes/secoes';
@@ -22,11 +22,15 @@ import { AbaFinanceiro } from './configuracoes/AbaFinanceiro';
 import { AbaOperacional } from './configuracoes/AbaOperacional';
 import { AbaWhatsapp } from './configuracoes/AbaWhatsapp';
 import { AbaAvaliacoes } from './configuracoes/AbaAvaliacoes';
+import { AbaVitrine } from './configuracoes/AbaVitrine';
 import { AbaEquipe } from './configuracoes/AbaEquipe';
 import { AbaAparenciaConta } from './configuracoes/AbaAparenciaConta';
 import { AbaLeisTermos } from './configuracoes/AbaLeisTermos';
 import { AbaAssinatura } from './configuracoes/AbaAssinatura';
 import { useOperador } from '../contexts/OperadorContext';
+import { useLojaAtiva } from '../contexts/LojaAtivaContext';
+import { chaveMetaDoCaixa, separarConfiguracaoDaLoja } from '../services/lojaAtiva';
+import { EVENTO_LOJAS_ATUALIZADAS, salvarConfiguracoesDaLoja } from '../services/cadastros';
 
 interface Props {
   /** Seção escolhida nos subitens de Configurações do menu lateral. */
@@ -46,9 +50,17 @@ export const Configuracoes: React.FC<Props> = ({ secao, onAbrirCadastro }) => {
   const [salvando, setSalvando] = useState(false);
   const feedback = useFeedback();
 
-  // Meta mensal: editada como texto em R$ e gravada pela mesma função usada em Relatórios
-  const metaSalva = useRef(formatarValor(obterMetaFinanceiraConta()));
-  const [metaInput, setMetaInput] = useState(() => formatarValor(obterMetaFinanceiraConta()));
+  // Meta mensal: editada como texto em R$ e gravada pela mesma função usada em Relatórios.
+  // Lojas separadas: é a meta do caixa da loja ativa.
+  const { grupos, caixaAtivo, variosCaixas, lojaAtiva } = useLojaAtiva();
+  // Loja ativa que não é a principal: dados cadastrais, logo, Instagram, avaliação, WhatsApp da vitrine,
+  // mensagens e termos são dela; o resto (PIX, horário, taxas...) vale para todas as lojas
+  const lojaPropria = lojaAtiva && !lojaAtiva.principal ? lojaAtiva : null;
+  const grupoAtivo = grupos.find((g) => g.id === caixaAtivo) || null;
+  const chaveCaixa = chaveMetaDoCaixa(grupoAtivo);
+  const metaDoCaixa = () => formatarValor(obterMetaFinanceiraConta({ chaveCaixa }));
+  const metaSalva = useRef(metaDoCaixa());
+  const [metaInput, setMetaInput] = useState(metaDoCaixa);
   const [erroMeta, setErroMeta] = useState<string | null>(null);
 
   // Alterações ainda não salvas: atualizações vindas de outras telas não podem apagá-las
@@ -58,6 +70,17 @@ export const Configuracoes: React.FC<Props> = ({ secao, onAbrirCadastro }) => {
     alteradoRef.current = valor;
     setAlterado(valor);
   };
+
+  // Trocou a loja ativa para outro caixa: mostra a meta dele (se a meta não estiver sendo editada)
+  const chaveCarregada = useRef(chaveCaixa);
+  useEffect(() => {
+    if (chaveCarregada.current === chaveCaixa) return;
+    chaveCarregada.current = chaveCaixa;
+    if (metaInput.trim() !== metaSalva.current) return;
+    metaSalva.current = metaDoCaixa();
+    setMetaInput(metaSalva.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chaveCaixa]);
 
   const alterar = (parcial: Partial<ConfiguracoesLojaIsolada>) => {
     setConfig((atual) => ({ ...atual, ...parcial }));
@@ -76,8 +99,9 @@ export const Configuracoes: React.FC<Props> = ({ secao, onAbrirCadastro }) => {
       );
       aplicarTemaVisualNoDOM(cfg.temaVisual);
     };
+    // Configurações da conta vindas do banco, com os dados da loja ativa por cima
     carregarConfiguracoesLoja()
-      .then(sincronizar)
+      .then(() => sincronizar(obterConfiguracoesLojaSincrono()))
       .catch(() => sincronizar(obterConfiguracoesLojaSincrono()));
 
     const aoAtualizar = () => sincronizar(obterConfiguracoesLojaSincrono());
@@ -99,6 +123,10 @@ export const Configuracoes: React.FC<Props> = ({ secao, onAbrirCadastro }) => {
       feedback.erro('Link de avaliação inválido em Configurações › Avaliações no Google: cole o endereço completo, começando com https://');
       return;
     }
+    if (!config.vitrineUsarTelefoneLoja && config.vitrineWhatsapp.trim() && !validarTelefone(config.vitrineWhatsapp)) {
+      feedback.erro('Número de WhatsApp inválido em Configurações › Vitrine de aparelhos.');
+      return;
+    }
     const metaAlterada = metaInput.trim() !== metaSalva.current;
     const validacaoMeta = metaAlterada ? parsearValorMonetarioBR(metaInput) : null;
     if (validacaoMeta && !validacaoMeta.valido) {
@@ -115,17 +143,35 @@ export const Configuracoes: React.FC<Props> = ({ secao, onAbrirCadastro }) => {
       const {
         metaFaturamentoMensal: _meta,
         historicoMetasMensais: _historico,
+        metasPorCaixa: _metasCaixas,
         temaVisual: _tema,
         logoUrl: _logo,
         logoAnimacaoUrl: _logoAnimacao,
         ...resto
       } = config;
-      let salvo = await salvarConfiguracoesLoja(resto);
-      if (validacaoMeta?.valido) {
-        salvo = (await salvarMetaFinanceiraConta(validacaoMeta.valor)).config;
+      if (lojaPropria) {
+        // Loja que não é a principal: o que é dela vai para o cadastro dela, o resto para a conta
+        const { identidade, propria, conta } = separarConfiguracaoDaLoja(config);
+        await salvarConfiguracoesDaLoja(lojaPropria.id_loja, identidade, propria);
+        const { metaFaturamentoMensal: _m, historicoMetasMensais: _h, metasPorCaixa: _c, temaVisual: _t, ...restoConta } = conta;
+        await salvarConfiguracoesLoja(restoConta);
+      } else {
+        await salvarConfiguracoesLoja(resto);
+        // Loja principal: o cadastro dela acompanha os dados daqui (vitrine e lista de lojas)
+        if (lojaAtiva?.principal) {
+          await salvarConfiguracoesDaLoja(
+            lojaAtiva.id_loja,
+            { nome: resto.nomeLoja.trim(), cnpj: resto.cnpj.trim(), telefone: resto.telefone.trim(), email: resto.emailAtendimento.trim() },
+            {}
+          ).catch(() => undefined);
+        }
       }
-      setConfig(salvo);
-      metaSalva.current = formatarValor(obterMetaFinanceiraConta());
+      if (validacaoMeta?.valido) {
+        await salvarMetaFinanceiraConta(validacaoMeta.valor, { chaveCaixa });
+      }
+      if (lojaAtiva) window.dispatchEvent(new Event(EVENTO_LOJAS_ATUALIZADAS));
+      setConfig(lojaPropria ? config : obterConfiguracoesLojaSincrono());
+      metaSalva.current = metaDoCaixa();
       setMetaInput(metaSalva.current);
       marcarAlterado(false);
       feedback.sucesso('Configurações salvas e aplicadas no sistema.');
@@ -138,7 +184,7 @@ export const Configuracoes: React.FC<Props> = ({ secao, onAbrirCadastro }) => {
 
   const descartar = () => {
     setConfig(obterConfiguracoesLojaSincrono());
-    metaSalva.current = formatarValor(obterMetaFinanceiraConta());
+    metaSalva.current = metaDoCaixa();
     setMetaInput(metaSalva.current);
     setErroMeta(null);
     marcarAlterado(false);
@@ -158,10 +204,27 @@ export const Configuracoes: React.FC<Props> = ({ secao, onAbrirCadastro }) => {
   const salvarLogo = async (logoUrl: string, mensagem: string) => {
     setConfig((atual) => ({ ...atual, logoUrl }));
     try {
-      await salvarConfiguracoesLoja({ logoUrl });
+      if (lojaPropria) {
+        await salvarConfiguracoesDaLoja(lojaPropria.id_loja, {}, { logoUrl, usarLogoPrincipal: false });
+        window.dispatchEvent(new Event(EVENTO_LOJAS_ATUALIZADAS));
+      } else {
+        await salvarConfiguracoesLoja({ logoUrl });
+      }
       feedback.sucesso(mensagem);
     } catch (err: any) {
       feedback.erro(err?.message || 'Não foi possível salvar o logotipo.');
+    }
+  };
+
+  // Loja que não é a principal: mesma logo da principal ou logo própria (salva na hora)
+  const usarLogoPrincipal = async (usar: boolean) => {
+    if (!lojaPropria) return;
+    try {
+      await salvarConfiguracoesDaLoja(lojaPropria.id_loja, {}, { usarLogoPrincipal: usar });
+      window.dispatchEvent(new Event(EVENTO_LOJAS_ATUALIZADAS));
+      feedback.sucesso(usar ? 'Esta loja passou a usar a logo da loja principal.' : 'Envie a logo desta loja.');
+    } catch (err: any) {
+      feedback.erro(err?.message || 'Não foi possível salvar a escolha da logo.');
     }
   };
 
@@ -236,7 +299,13 @@ export const Configuracoes: React.FC<Props> = ({ secao, onAbrirCadastro }) => {
 
       <feedback.Feedback />
 
-      {aba === 'loja' && <AbaDadosLoja config={config} alterar={alterar} />}
+      {lojaPropria && ['loja', 'whatsapp', 'vitrine', 'avaliacoes', 'operacional', 'conta'].includes(aba) && (
+        <p className="text-xs text-blue-400 p-3 rounded-xl bg-blue-500/10 border border-blue-500/25">
+          Loja ativa: <strong>{lojaPropria.nome}</strong>. Dados cadastrais, logo, Instagram, link de avaliação, WhatsApp da vitrine,
+          mensagens de WhatsApp e termos de garantia são só desta loja. O resto (PIX, horário, taxas, prazos...) vale para todas as lojas.
+        </p>
+      )}
+      {aba === 'loja' && <AbaDadosLoja config={config} alterar={alterar} lojaPropria={lojaPropria?.nome} />}
       {aba === 'financeiro' && (
         <AbaFinanceiro
           config={config}
@@ -248,10 +317,12 @@ export const Configuracoes: React.FC<Props> = ({ secao, onAbrirCadastro }) => {
             marcarAlterado(true);
           }}
           erroMeta={erroMeta}
+          caixaMeta={variosCaixas ? grupoAtivo?.nome : undefined}
         />
       )}
       {aba === 'operacional' && <AbaOperacional config={config} alterar={alterar} />}
       {aba === 'whatsapp' && <AbaWhatsapp config={config} alterar={alterar} />}
+      {aba === 'vitrine' && <AbaVitrine config={config} alterar={alterar} />}
       {aba === 'avaliacoes' && <AbaAvaliacoes config={config} alterar={alterar} />}
       {aba === 'equipe' && <AbaEquipe onAbrirCadastro={onAbrirCadastro} />}
       {aba === 'assinatura' && <AbaAssinatura />}
@@ -265,6 +336,11 @@ export const Configuracoes: React.FC<Props> = ({ secao, onAbrirCadastro }) => {
           onRemoverLogo={() => salvarLogo('', 'Logotipo removido da sua conta.')}
           onEnviarLogoAnimacao={enviarLogoAnimacao}
           onRemoverLogoAnimacao={() => salvarLogoAnimacao('', 'A animação do Painel voltou a usar a logo do BancadaOS.')}
+          lojaPropria={
+            lojaPropria
+              ? { nome: lojaPropria.nome, usarLogoPrincipal: lojaPropria.configuracoes?.usarLogoPrincipal !== false, onUsarLogoPrincipal: usarLogoPrincipal }
+              : null
+          }
         />
       )}
 

@@ -17,9 +17,16 @@ export interface ConfigComissao {
   base: BaseComissao;
   porTecnico: Record<string, number>;
   porServico: Record<string, number>;
+  /** Venda de aparelhos (migração 20261208150000): base e percentual por vendedor. */
+  vendaBase: BaseComissao;
+  porVendedor: Record<string, number>;
+  /** false = o banco ainda não tem as colunas da venda de aparelhos. */
+  vendasDisponivel?: boolean;
 }
 
-export const CONFIG_COMISSAO_PADRAO: ConfigComissao = { base: 'LUCRO', porTecnico: {}, porServico: {} };
+export const CONFIG_COMISSAO_PADRAO: ConfigComissao = { base: 'LUCRO', porTecnico: {}, porServico: {}, vendaBase: 'LUCRO', porVendedor: {} };
+
+const colunaAusente = (error: any) => error?.code === '42703' || error?.code === 'PGRST204';
 
 export const ROTULO_BASE: Record<BaseComissao, string> = {
   VALOR: 'Valor cobrado da OS',
@@ -49,26 +56,40 @@ const limparPercentuais = (p: Record<string, any> | null | undefined): Record<st
   );
 
 export async function carregarConfigComissao(): Promise<ConfigComissao> {
-  const { data, error } = await supabase.from('comissao_config').select('base, por_tecnico, por_servico').maybeSingle();
+  let vendasDisponivel = true;
+  let resposta: { data: any; error: any } = await supabase
+    .from('comissao_config')
+    .select('base, por_tecnico, por_servico, venda_base, por_vendedor')
+    .maybeSingle();
+  if (colunaAusente(resposta.error)) {
+    vendasDisponivel = false;
+    resposta = await supabase.from('comissao_config').select('base, por_tecnico, por_servico').maybeSingle();
+  }
+  const { data, error } = resposta;
   if (error) tratarErro(error, 'Não foi possível carregar as regras de comissão.');
-  if (!data) return CONFIG_COMISSAO_PADRAO;
+  if (!data) return { ...CONFIG_COMISSAO_PADRAO, vendasDisponivel };
   return {
     base: data.base === 'VALOR' ? 'VALOR' : 'LUCRO',
     porTecnico: limparPercentuais(data.por_tecnico),
     porServico: limparPercentuais(data.por_servico),
+    vendaBase: data.venda_base === 'VALOR' ? 'VALOR' : 'LUCRO',
+    porVendedor: limparPercentuais(data.por_vendedor),
+    vendasDisponivel,
   };
 }
 
 export async function salvarConfigComissao(cfg: ConfigComissao): Promise<void> {
-  const { error } = await supabase.from('comissao_config').upsert(
-    {
-      base: cfg.base,
-      por_tecnico: limparPercentuais(cfg.porTecnico),
-      por_servico: limparPercentuais(cfg.porServico),
-      atualizado_em: new Date().toISOString(),
-    },
-    { onConflict: 'user_id' }
-  );
+  const registro: Record<string, any> = {
+    base: cfg.base,
+    por_tecnico: limparPercentuais(cfg.porTecnico),
+    por_servico: limparPercentuais(cfg.porServico),
+    atualizado_em: new Date().toISOString(),
+  };
+  if (cfg.vendasDisponivel !== false) {
+    registro.venda_base = cfg.vendaBase;
+    registro.por_vendedor = limparPercentuais(cfg.porVendedor);
+  }
+  const { error } = await supabase.from('comissao_config').upsert(registro, { onConflict: 'user_id' });
   if (error) tratarErro(error, 'Não foi possível salvar as regras de comissão.');
 }
 
@@ -165,3 +186,7 @@ export function calcularComissoes(
 
 /** Descrição da despesa de comissão (a mesma a cada lançamento, para não lançar duas vezes) */
 export const descricaoDespesaComissao = (nome: string, rotuloMes: string) => `Comissão ${nome} (${rotuloMes})`.slice(0, 120);
+
+/** Descrição da despesa de comissão de venda de aparelhos (separada da comissão das OS). */
+export const descricaoDespesaComissaoVenda = (nome: string, rotuloMes: string) =>
+  `Comissão vendas de aparelhos ${nome} (${rotuloMes})`.slice(0, 120);

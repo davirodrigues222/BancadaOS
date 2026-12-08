@@ -38,6 +38,7 @@ import { lucroOS, somar } from '../utils/financeiroOS';
 import { formatarValor } from '../utils/formatadores';
 import { dataBR, mesDe, nomeMes, somarMes } from '../utils/meses';
 import { baixarCsv } from '../utils/csv';
+import { useAoTrocarCaixa, useLojaAtiva } from '../contexts/LojaAtivaContext';
 
 // ==========================================
 // Despesas da loja e resultado do mês: lucro das OS − despesas = o que sobrou para a loja.
@@ -75,6 +76,7 @@ const BadgeSituacao: React.FC<{ d: Despesa }> = ({ d }) => {
 };
 
 export const Despesas: React.FC = () => {
+  const { filtrarCaixa } = useLojaAtiva();
   const [mes, setMes] = useState(() => mesDe(hojeISO()));
   const [despesas, setDespesas] = useState<Despesa[]>([]);
   const [ordens, setOrdens] = useState<OrdemServico[]>([]);
@@ -101,8 +103,9 @@ export const Despesas: React.FC = () => {
         buscarOrdensServico().catch(() => [] as OrdemServico[]),
         listarFornecedores().catch(() => [] as Fornecedor[]),
       ]);
-      setDespesas(lista);
-      setOrdens(os);
+      // Lojas separadas: só o caixa da loja ativa (despesa nova entra na loja ativa)
+      setDespesas(filtrarCaixa(lista));
+      setOrdens(filtrarCaixa(os));
       setFornecedores(forn);
       setAusente(false);
     } catch (e: any) {
@@ -116,6 +119,7 @@ export const Despesas: React.FC = () => {
   useEffect(() => {
     carregar();
   }, []);
+  useAoTrocarCaixa(() => carregar());
 
   const mudarMes = (n: number) => {
     const novo = somarMes(mes, n);

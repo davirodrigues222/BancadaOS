@@ -1,11 +1,11 @@
 import {
   linkWhatsapp,
-  obterConfiguracoesLojaSincrono,
   preencherModeloMensagem,
   variaveisMensagemOS,
   type MensagensWhatsapp,
 } from '../services/api';
 import { gerarLinkAcompanhamento } from '../services/acompanhamento';
+import { configuracaoDoRegistro } from '../services/lojaAtiva';
 import type { OrdemServico } from '../types';
 
 // Envio das mensagens automáticas ao cliente de uma OS.
@@ -40,7 +40,7 @@ export async function enviarMensagemWhatsapp(
     alert('Esta OS já foi entregue. As mensagens de WhatsApp só podem ser enviadas antes da entrega.');
     return false;
   }
-  const cfg = obterConfiguracoesLojaSincrono();
+  const cfg = configuracaoDoRegistro(os.id_loja);
   const salvo = cfg.mensagensWhatsapp[chave];
   const modelo = garantirLink && !usaLink(salvo) ? `${salvo.trim()}\n\nAcompanhe sua ordem de serviço: {link_acompanhamento}` : salvo;
   if (!linkWhatsapp(os.cliente?.whatsapp || '', modelo)) {
@@ -94,7 +94,7 @@ export const avaliacaoSolicitadaEm = (os: Pick<OrdemServico, 'checklistEntrada'>
  * Retorna false (com aviso) se faltar o link do Google, a OS não estiver entregue ou o número for inválido.
  */
 export function abrirPedidoAvaliacao(os: OrdemServico): boolean {
-  const cfg = obterConfiguracoesLojaSincrono();
+  const cfg = configuracaoDoRegistro(os.id_loja);
   if (!cfg.linkAvaliacaoGoogle) {
     alert('Cadastre o link de avaliação do Google em Configurações › Avaliações no Google.');
     return false;

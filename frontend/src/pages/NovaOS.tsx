@@ -67,6 +67,7 @@ import { enviarFotosOS } from '../services/fotosOS';
 import { type FormaPagamento, type TipoFormaPagamento, obterTaxaParcela } from '../services/cadastros';
 import { EVENTO_FORMAS_PAGAMENTO, OPCOES_PAGAMENTO_NATIVAS, type OpcaoPagamentoOS, carregarOpcoesPagamento } from '../services/formasPagamentoOS';
 import { useOperador } from '../contexts/OperadorContext';
+import { useLojaAtiva } from '../contexts/LojaAtivaContext';
 
 type EtapaMobile = 1 | 2 | 3 | 4;
 const ETAPAS_MOBILE: { n: EtapaMobile; titulo: string; proxima: string }[] = [
@@ -390,6 +391,8 @@ export const NovaOS: React.FC<Props> = ({ onNavigate }) => {
 
   // Botões de forma de pagamento: os do cadastro quando houver (carregados abaixo)
   const { operador, pode } = useOperador();
+  // Lojas separadas: só as peças do estoque do caixa da loja ativa
+  const { filtrarCaixa, caixaAtivo } = useLojaAtiva();
   // Lucro e margem só para quem tem acesso financeiro (o banco também não entrega: migração 20261026180000)
   const veCustos = pode('tela_relatorios');
   const [opcoesPagamento, setOpcoesPagamento] = useState<OpcaoPagamento[]>(OPCOES_PAGAMENTO_NATIVAS);
@@ -427,8 +430,16 @@ export const NovaOS: React.FC<Props> = ({ onNavigate }) => {
 
   const carregarEstoque = () =>
     listarPecasEstoque()
-      .then(setEstoque)
+      .then((l) => setEstoque(filtrarCaixa(l)))
       .catch(() => setEstoque(null));
+
+  // Trocou a loja ativa para outro caixa: recarrega as peças
+  const caixaCarregado = useRef(caixaAtivo);
+  useEffect(() => {
+    if (caixaCarregado.current === caixaAtivo) return;
+    caixaCarregado.current = caixaAtivo;
+    carregarEstoque();
+  }, [caixaAtivo]);
 
   useEffect(() => {
     // As funções de busca já tratam erros e devolvem lista vazia

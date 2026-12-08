@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { alterarSenhaConta, gerarBackupConta, obterUsuarioAtivoSincrono, type ConfiguracoesLojaIsolada, type TemaVisual } from '../../services/api';
 import { ehLoginDeFuncionario } from '../../services/contaLogin';
-import { Campo, inputCls } from '../../components/cadastros/ui';
+import { Campo, Toggle, inputCls } from '../../components/cadastros/ui';
 import { cardCls } from './tipos';
 import { formatarDataOS, validarSenhaForte } from '../../utils/formatadores';
 import { baixarArquivo } from '../../utils/arquivo';
@@ -16,6 +16,8 @@ interface Props {
   onRemoverLogo: () => void;
   onEnviarLogoAnimacao: (arquivo: File) => Promise<void>;
   onRemoverLogoAnimacao: () => void;
+  /** Loja ativa que não é a principal: logo própria ou a mesma da principal. */
+  lojaPropria?: { nome: string; usarLogoPrincipal: boolean; onUsarLogoPrincipal: (usar: boolean) => void } | null;
 }
 
 const TEMAS: { id: TemaVisual; nome: string; detalhe: string; fundo: string; barra: string; ponto: string; traco: string; corNome: string; corDetalhe: string }[] = [
@@ -33,6 +35,7 @@ export const AbaAparenciaConta: React.FC<Props> = ({
   onRemoverLogo,
   onEnviarLogoAnimacao,
   onRemoverLogoAnimacao,
+  lojaPropria,
 }) => {
   const [enviandoAnimacao, setEnviandoAnimacao] = useState(false);
 
@@ -120,9 +123,19 @@ export const AbaAparenciaConta: React.FC<Props> = ({
     <div className="space-y-6">
       <div className={cardCls}>
         <div>
-          <h3 className="text-sm font-bold text-white">Identidade visual</h3>
-          <p className="text-xs text-zinc-400 mt-0.5">O logotipo aparece no cabeçalho do sistema e nos documentos impressos. Salva na hora.</p>
+          <h3 className="text-sm font-bold text-white">Identidade visual{lojaPropria ? ` · ${lojaPropria.nome}` : ''}</h3>
+          <p className="text-xs text-zinc-400 mt-0.5">
+            O logotipo aparece no cabeçalho do sistema e nos documentos impressos{lojaPropria ? ' desta loja' : ''}. Salva na hora.
+          </p>
         </div>
+        {lojaPropria && (
+          <Toggle
+            checked={lojaPropria.usarLogoPrincipal}
+            onChange={lojaPropria.onUsarLogoPrincipal}
+            label="Usar a mesma logo da loja principal"
+            descricao="Desligue para enviar uma logo só desta loja."
+          />
+        )}
         <div className="p-4 bg-[#080c14] border border-zinc-800/80 rounded-xl flex items-center gap-4">
           <div className="w-16 h-16 rounded-xl bg-[#0d131f] border border-blue-500/30 flex items-center justify-center overflow-hidden shrink-0">
             {config.logoUrl ? (
@@ -131,6 +144,9 @@ export const AbaAparenciaConta: React.FC<Props> = ({
               <span className="text-lg font-black text-blue-400">{config.nomeLoja.charAt(0).toUpperCase()}</span>
             )}
           </div>
+          {lojaPropria?.usarLogoPrincipal ? (
+            <p className="text-xs text-zinc-400">Esta loja usa a logo da loja principal.</p>
+          ) : (
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <label className="px-4 py-2 bg-[#0c101a] hover:bg-zinc-800 border border-zinc-700/80 text-white rounded-xl text-xs font-semibold cursor-pointer transition">
@@ -149,9 +165,23 @@ export const AbaAparenciaConta: React.FC<Props> = ({
             </div>
             <p className="text-[11px] text-zinc-400">PNG ou JPG, até 2 MB.</p>
           </div>
+          )}
         </div>
       </div>
 
+      {lojaPropria ? (
+        <div className={cardCls}>
+          <div>
+            <h3 className="text-sm font-bold text-white">Animação do Painel</h3>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              A logo da animação é configurada na loja principal.{' '}
+              {lojaPropria.usarLogoPrincipal
+                ? 'Esta loja usa a mesma.'
+                : 'Como esta loja tem logo própria, a animação mostra o nome dela.'}
+            </p>
+          </div>
+        </div>
+      ) : (
       <div className={cardCls}>
         <div>
           <h3 className="text-sm font-bold text-white">Animação do Painel</h3>
@@ -208,6 +238,7 @@ export const AbaAparenciaConta: React.FC<Props> = ({
           Só PNG, até 2 MB. Fundo transparente fica melhor. Se a logo for só um símbolo, o nome da loja aparece ao lado.
         </p>
       </div>
+      )}
 
       <div className={cardCls}>
         <div>

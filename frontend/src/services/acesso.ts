@@ -24,6 +24,7 @@ export type AbaSistema =
   | 'nova-os'
   | 'orcamentos'
   | 'garantia-retorno'
+  | 'aparelhos'
   | 'cadastros';
 
 export interface Operador {
@@ -42,6 +43,7 @@ export const PERMISSAO_POR_ABA: Record<Exclude<AbaSistema, 'cadastros'>, ChavePe
   orcamentos: 'tela_nova_os',
   historico: 'tela_ordens',
   'garantia-retorno': 'tela_garantias',
+  aparelhos: 'tela_aparelhos',
   relatorios: 'tela_relatorios',
   despesas: 'tela_relatorios',
   comissoes: 'tela_relatorios',
@@ -65,6 +67,7 @@ const ORDEM_ABAS: Exclude<AbaSistema, 'cadastros'>[] = [
   'orcamentos',
   'historico',
   'garantia-retorno',
+  'aparelhos',
   'relatorios',
   'despesas',
   'comissoes',

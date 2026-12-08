@@ -27,8 +27,17 @@ export const custoGarantiaOS = (os: OrdemServico) =>
       os.custo_peca_garantia
   );
 
-/** Peça + frete + retornos em garantia. */
-export const custosOS = (os: OrdemServico) => custoPecaOS(os) + custoFreteOS(os) + custoGarantiaOS(os);
+/** Venda de aparelhos: custo dos aparelhos vendidos + brindes (0 nas ordens de serviço). */
+export const custoAparelhosOS = (os: OrdemServico) => numero(os.custoAparelhos);
+
+/** Venda de aparelhos (e não ordem de serviço). */
+export const ehVendaAparelho = (os: Pick<OrdemServico, 'origem'>) => os.origem === 'APARELHO';
+
+/** Conta como atendimento ou venda (o movimento de um retorno em garantia só ajusta os valores). */
+export const contaComoAtendimento = (os: Pick<OrdemServico, 'movimentoRetorno'>) => !os.movimentoRetorno;
+
+/** Peça + frete + retornos em garantia (e, na venda de aparelhos, o custo dos aparelhos e brindes). */
+export const custosOS = (os: OrdemServico) => custoPecaOS(os) + custoFreteOS(os) + custoGarantiaOS(os) + custoAparelhosOS(os);
 
 /** Taxa retida pela maquininha: coluna valor_taxas (ou bruto − líquido nas ordens antigas). */
 export const valorTaxasOS = (os: OrdemServico) => numero(os.valorTaxas ?? calcularValorTaxas(valorBrutoOS(os), valorLiquidoOS(os)));

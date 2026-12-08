@@ -118,6 +118,17 @@ export interface OrdemServico {
   frete_real?: number;
   custo_peca_garantia?: number;
   forma_pagamento?: string;
+
+  // Venda de aparelhos somada às ordens no Painel e em Relatórios (services/vendasVitrine.vendaComoOrdem)
+  /** 'APARELHO' = venda de aparelhos; ausente = ordem de serviço. */
+  origem?: 'OS' | 'APARELHO';
+  id_loja?: string | null;
+  id_venda?: string;
+  /** Custo dos aparelhos vendidos + brindes. */
+  custoAparelhos?: number;
+  quantidadeAparelhos?: number;
+  /** Movimento de um retorno em garantia (troca, devolução ou custo): entra nos valores, não conta como venda. */
+  movimentoRetorno?: boolean;
 }
 
 // Submódulos do menu "Cadastros" (navegação em árvore na barra lateral)
@@ -131,4 +142,4 @@ export type SecaoCadastro =
   | 'formas-pagamento';
 
 // Submódulos do menu "Configurações" (navegação em árvore na barra lateral)
-export type SecaoConfiguracao = 'loja' | 'financeiro' | 'operacional' | 'whatsapp' | 'avaliacoes' | 'equipe' | 'conta' | 'assinatura' | 'leis';
+export type SecaoConfiguracao = 'loja' | 'financeiro' | 'operacional' | 'whatsapp' | 'vitrine' | 'avaliacoes' | 'equipe' | 'conta' | 'assinatura' | 'leis';

@@ -5,6 +5,8 @@ import type { SecaoCadastro } from '../../types';
 export interface PropsAba {
   config: ConfiguracoesLojaIsolada;
   alterar: (parcial: Partial<ConfiguracoesLojaIsolada>) => void;
+  /** Nome da loja ativa quando ela não é a principal (os dados próprios dela são salvos na loja). */
+  lojaPropria?: string | null;
 }
 
 export interface PropsAbaEquipe {

@@ -7,14 +7,19 @@ import {
   calcularResumoMetaFinanceira,
   contaNoFaturamento,
   diaLocalDaData,
+  obterMetaFinanceiraConta,
 } from '../services/api';
+import { useEscopoCaixa } from '../contexts/LojaAtivaContext';
+import { SeletorCaixa } from '../components/SeletorCaixa';
+import { metaDosCaixas } from '../services/lojaAtiva';
 import { AvisoErroCarregamento } from '../components/AvisoErroCarregamento';
 import { FundoBancada } from '../components/FundoBancada';
 import { LogoPassando } from '../components/LogoPassando';
 import type { OrdemServico, StatusOS } from '../types';
 import type { AbaSistema } from '../services/acesso';
 import { formatarValor } from '../utils/formatadores';
-import { custosOS, somar, valorLiquidoOS } from '../utils/financeiroOS';
+import { contaComoAtendimento, custosOS, ehVendaAparelho, somar, valorLiquidoOS } from '../utils/financeiroOS';
+import { listarVendasSeDisponivel, vendasComoOrdens } from '../services/vendasVitrine';
 import { useOperador } from '../contexts/OperadorContext';
 import { type PecaEstoque, listarPecasEstoqueBaixo } from '../services/estoque';
 import { type Despesa, listarDespesasSeDisponivel, situacaoDespesa, somarDespesas } from '../services/despesas';
@@ -28,9 +33,16 @@ interface Props {
 
 export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session }) => {
   const [ordens, setOrdens] = useState<OrdemServico[]>([]);
+  // Vendas de aparelhos no formato de OS: entram só na meta e no financeiro do mês
+  const [vendas, setVendas] = useState<OrdemServico[]>([]);
   // Peças sem estoque ou com estoque baixo (vazio se o estoque não estiver ativado)
-  const [estoqueBaixo, setEstoqueBaixo] = useState<PecaEstoque[]>([]);
-  const [despesasVencidas, setDespesasVencidas] = useState<Despesa[]>([]);
+  const [estoqueBaixoTodos, setEstoqueBaixo] = useState<PecaEstoque[]>([]);
+  const [despesasVencidasTodas, setDespesasVencidas] = useState<Despesa[]>([]);
+  // Lojas separadas: o painel mostra o caixa escolhido (começa no da loja ativa; dono e administrador
+  // podem ver outro caixa ou todos somados)
+  const caixa = useEscopoCaixa();
+  const estoqueBaixo = useMemo(() => caixa.filtrar(estoqueBaixoTodos), [estoqueBaixoTodos, caixa]);
+  const despesasVencidas = useMemo(() => caixa.filtrar(despesasVencidasTodas), [despesasVencidasTodas, caixa]);
   const [loading, setLoading] = useState(true);
   // Horário em que o painel foi aberto (exibido em "Hoje na loja")
   const [horaAtual] = useState(() =>
@@ -44,8 +56,9 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
     setLoading(true);
     setErroCarregamento(null);
     try {
-      const data = await buscarOrdensServico(forcar);
+      const [data, listaVendas] = await Promise.all([buscarOrdensServico(forcar), listarVendasSeDisponivel()]);
       setOrdens(data);
+      setVendas(vendasComoOrdens(listaVendas));
     } catch (err: any) {
       console.error('Erro ao carregar Dashboard:', err);
       setErroCarregamento(err?.message || 'Verifique a conexão e tente novamente.');
@@ -70,7 +83,13 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
     return () => window.removeEventListener('storage_configs_updated', handleStorageUpdate);
   }, []);
 
-  const listaOrdens = ordens;
+  const listaOrdens = useMemo(() => caixa.filtrar(ordens), [ordens, caixa]);
+  const listaFinanceira = useMemo(() => [...listaOrdens, ...caixa.filtrar(vendas)], [listaOrdens, vendas, caixa]);
+  const financeiroDoMes = useMemo(
+    () => filtrarOrdensPorCompetenciaMensal(listaFinanceira).filter(contaNoFaturamento),
+    [listaFinanceira]
+  );
+  const vendasDoMes = financeiroDoMes.filter((os) => ehVendaAparelho(os) && contaComoAtendimento(os)).length;
 
   // Nome do Responsável para a Saudação
   const primeiroNome = useMemo(() => {
@@ -158,16 +177,23 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
   );
 
   const resumoMeta = useMemo(
-    () => calcularResumoMetaFinanceira(listaOrdens, { user: session?.user }),
-    [listaOrdens, session, versaoConfig]
+    () =>
+      calcularResumoMetaFinanceira(listaFinanceira, {
+        user: session?.user,
+        // Meta do caixa escolhido (ou a soma das metas, em todos os caixas)
+        metaOverride: metaDosCaixas(caixa.gruposNoEscopo, (chaveCaixa) =>
+          obterMetaFinanceiraConta({ user: session?.user, chaveCaixa })
+        ),
+      }),
+    [listaFinanceira, session, versaoConfig, caixa]
   );
 
   const faturamentoMes = resumoMeta.valorAlcancado;
 
   // Lucro real: o que entrou de fato (líquido, já sem as taxas da maquininha) menos os custos
   // (peça, frete e garantia). Mesmas funções de Análises e relatórios (utils/financeiroOS).
-  const custosTotais = useMemo(() => somar(ordensDoMesAtual, custosOS), [ordensDoMesAtual]);
-  const liquidoMes = useMemo(() => somar(ordensDoMesAtual, valorLiquidoOS), [ordensDoMesAtual]);
+  const custosTotais = useMemo(() => somar(financeiroDoMes, custosOS), [financeiroDoMes]);
+  const liquidoMes = useMemo(() => somar(financeiroDoMes, valorLiquidoOS), [financeiroDoMes]);
   const lucroLiquidoReal = liquidoMes - custosTotais;
 
   // Faturamento, lucro, valores em R$ e meta só aparecem para quem tem acesso a Análises e relatórios.
@@ -331,6 +357,8 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+        <SeletorCaixa opcoes={caixa.opcoes} valor={caixa.escopo} onChange={caixa.setEscopo} />
         <button
           onClick={() => carregarOrdens(true)}
           title="Atualizar dados"
@@ -348,6 +376,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
           <span className="hidden sm:inline">Atualizar dados</span>
           <span className="sm:hidden text-[11px]">Atualizar</span>
         </button>
+        </div>
       </div>
 
       {erroCarregamento && (
@@ -489,6 +518,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
             </h3>
             <p className="text-[10px] sm:text-[11px] text-zinc-400 mt-1 sm:mt-2 font-medium truncate">
               Lucro R$ {formatarValor(lucroLiquidoReal)}
+              {vendasDoMes > 0 && ` · inclui ${vendasDoMes} ${vendasDoMes === 1 ? 'venda' : 'vendas'} de aparelhos`}
             </p>
           </div>
         ) : (

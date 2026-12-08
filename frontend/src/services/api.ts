@@ -7,6 +7,7 @@ import { contaDoUsuario, ehLoginDeFuncionario } from './contaLogin';
 import { apagarArquivosDaOS } from './fotosOS';
 import { listarPecasEstoque } from './estoque';
 import { listarDespesasSeDisponivel } from './despesas';
+import { obterIdLojaAtiva } from './lojaAtiva';
 
 // ==========================================
 // 1. ISOLAMENTO DE CONFIGURAÇÕES, TEMA, METAS E IDENTIDADE VISUAL POR CONTA
@@ -57,6 +58,8 @@ export interface ConfiguracoesLojaIsolada {
   termosGarantiaTexto: string;
   metaFaturamentoMensal?: number;
   historicoMetasMensais?: Record<string, number>;
+  /** Meta das lojas separadas (caixa próprio), por id do caixa. O caixa da loja principal usa os dois campos acima. */
+  metasPorCaixa?: Record<string, { meta?: number; historico?: Record<string, number> }>;
 
   // Dados complementares impressos nos documentos
   inscricaoEstadual: string;
@@ -87,6 +90,30 @@ export interface ConfiguracoesLojaIsolada {
   linkAvaliacaoGoogle: string;
   /** Modelo do pedido de avaliação enviado pelo WhatsApp depois da entrega. */
   mensagemAvaliacao: string;
+
+  // Vitrine de aparelhos (Configurações › Vitrine de aparelhos)
+  /** true = os interessados falam no telefone da loja; false = no número próprio da vitrine. */
+  vitrineUsarTelefoneLoja: boolean;
+  /** Número próprio da vitrine (usado quando vitrineUsarTelefoneLoja é false). */
+  vitrineWhatsapp: string;
+  /** Mostra "ou em até Nx" nos preços da vitrine do cliente. */
+  vitrineParcelamentoAtivo: boolean;
+  /** Número máximo de parcelas mostrado na vitrine (1 a 12). */
+  vitrineParcelasMax: number;
+  /** Até quantas parcelas não há juros; acima disso a taxa da maquininha é repassada ao cliente. */
+  vitrineParcelasSemJuros: number;
+  /** Maquininha cujas taxas de crédito são repassadas nas parcelas com juros. */
+  vitrineMaquininhaId: string;
+  /** Garantia padrão (dias) de aparelho seminovo vendido a cliente final. Nunca abaixo da garantia legal. */
+  garantiaSeminovoClienteDias: number;
+  /** Garantia padrão (dias) de aparelho seminovo vendido a lojista. */
+  garantiaSeminovoLojistaDias: number;
+  /** true = aparelho lacrado sai com a garantia do fabricante; false = garantia da loja em dias. */
+  garantiaLacradoFabricante: boolean;
+  /** Garantia da loja (dias) para aparelho lacrado, quando não for a do fabricante. */
+  garantiaLacradoDias: number;
+  /** Termos impressos no termo de garantia da venda de aparelhos. */
+  termosGarantiaAparelhosTexto: string;
 }
 
 export interface Maquininha {
@@ -284,6 +311,24 @@ function completarConfigLoja(cfgEntrada: Partial<ConfiguracoesLojaIsolada>, padr
     },
     linkAvaliacaoGoogle: normalizarLinkAvaliacao(cfg.linkAvaliacaoGoogle),
     mensagemAvaliacao: String(cfg.mensagemAvaliacao || '').trim() || MENSAGEM_AVALIACAO_PADRAO,
+    vitrineUsarTelefoneLoja: cfg.vitrineUsarTelefoneLoja ?? padrao.vitrineUsarTelefoneLoja,
+    vitrineWhatsapp: String(cfg.vitrineWhatsapp || ''),
+    vitrineParcelamentoAtivo: cfg.vitrineParcelamentoAtivo ?? padrao.vitrineParcelamentoAtivo,
+    vitrineParcelasMax: Math.floor(numeroEntre(cfg.vitrineParcelasMax, padrao.vitrineParcelasMax, 1, 12)),
+    vitrineParcelasSemJuros: Math.floor(numeroEntre(cfg.vitrineParcelasSemJuros, padrao.vitrineParcelasSemJuros, 1, 12)),
+    vitrineMaquininhaId: maquininhas.some((m) => m.id === cfg.vitrineMaquininhaId)
+      ? (cfg.vitrineMaquininhaId as string)
+      : maquininhaPadraoId,
+    garantiaSeminovoClienteDias: Math.floor(
+      numeroEntre(cfg.garantiaSeminovoClienteDias, padrao.garantiaSeminovoClienteDias, GARANTIA_LEGAL_DIAS, 3650)
+    ),
+    garantiaSeminovoLojistaDias: Math.floor(
+      numeroEntre(cfg.garantiaSeminovoLojistaDias, padrao.garantiaSeminovoLojistaDias, 0, 3650)
+    ),
+    garantiaLacradoFabricante: cfg.garantiaLacradoFabricante ?? padrao.garantiaLacradoFabricante,
+    garantiaLacradoDias: Math.floor(numeroEntre(cfg.garantiaLacradoDias, padrao.garantiaLacradoDias, GARANTIA_LEGAL_DIAS, 3650)),
+    termosGarantiaAparelhosTexto:
+      String(cfg.termosGarantiaAparelhosTexto || '').trim() || TERMOS_GARANTIA_APARELHOS_PADRAO,
   };
 }
 
@@ -291,6 +336,12 @@ export const TERMOS_GARANTIA_PADRAO = `1. A garantia cobre o serviço executado 
 2. Não são cobertos defeitos causados após a entrega por quedas, trincos, pressão, contato com líquidos, violação dos selos de segurança ou reparo feito por terceiros.
 3. Recomendamos fazer backup dos dados antes do reparo. Se o serviço exigir apagar dados do aparelho, o cliente será avisado antes da execução.
 4. Peças usadas, recondicionadas ou não originais só são empregadas com autorização do cliente (CDC, arts. 21 e 70).`;
+
+export const TERMOS_GARANTIA_APARELHOS_PADRAO = `1. A garantia cobre defeitos de funcionamento do aparelho descrito neste termo, pelo prazo indicado, contado da data da venda.
+2. Não são cobertos danos causados por quedas, trincos, pressão, contato com líquidos, oxidação, mau uso, violação dos selos ou reparo feito por terceiros.
+3. Bateria e acessórios têm desgaste natural; a saúde da bateria informada é a medida no dia da venda.
+4. Para acionar a garantia, apresente este termo e o aparelho. A loja fará a avaliação técnica e, se coberto, o reparo ou a troca.
+5. Aparelhos com garantia do fabricante devem ser levados à assistência autorizada da marca, conforme as regras do fabricante.`;
 
 const CHAVE_USUARIO_ATIVO = 'montec_active_user_json';
 const PREFIXO_CONFIG_CONTA = 'sig_apple_configs_user_';
@@ -404,6 +455,17 @@ export function obterConfigPadraoConta(user?: any): ConfiguracoesLojaIsolada {
     mensagensWhatsapp: { ...MENSAGENS_WHATSAPP_PADRAO },
     linkAvaliacaoGoogle: '',
     mensagemAvaliacao: MENSAGEM_AVALIACAO_PADRAO,
+    vitrineUsarTelefoneLoja: true,
+    vitrineWhatsapp: '',
+    vitrineParcelamentoAtivo: true,
+    vitrineParcelasMax: 12,
+    vitrineParcelasSemJuros: 1,
+    vitrineMaquininhaId: 'principal',
+    garantiaSeminovoClienteDias: 90,
+    garantiaSeminovoLojistaDias: 20,
+    garantiaLacradoFabricante: true,
+    garantiaLacradoDias: 365,
+    termosGarantiaAparelhosTexto: TERMOS_GARANTIA_APARELHOS_PADRAO,
   };
 }
 
@@ -469,7 +531,7 @@ export function sincronizarSessaoConfiguracoesLoja(user: any | null): Configurac
         })
       );
 
-      const configConta = obterConfiguracoesLojaSincrono(user);
+      const configConta = obterConfiguracoesContaSincrono(user);
       gravarEspelhoSessao(configConta);
       aplicarTemaVisualNoDOM(configConta.temaVisual);
       window.dispatchEvent(new Event('storage_configs_updated'));
@@ -512,7 +574,11 @@ function gravarLocal(chave: string, valor: string) {
 // recalcula quando o cofre da conta ou os metadados mudam.
 let cacheConfig: { chave: string; config: ConfiguracoesLojaIsolada } | null = null;
 
-export function obterConfiguracoesLojaSincrono(userParam?: any): ConfiguracoesLojaIsolada {
+/**
+ * Configurações da conta como estão gravadas (as da loja principal). Use para salvar e para montar a
+ * configuração de uma loja específica (services/lojaAtiva › configuracaoDaLoja).
+ */
+export function obterConfiguracoesContaSincrono(userParam?: any): ConfiguracoesLojaIsolada {
   const user = obterUsuarioAtivoSincrono(userParam);
   const padrao = obterConfigPadraoConta(user);
 
@@ -606,6 +672,31 @@ export function obterConfiguracoesLojaSincrono(userParam?: any): ConfiguracoesLo
   return padrao;
 }
 
+// Loja ativa que não é a principal: dados próprios dela por cima das configurações da conta.
+// Definido pelo LojaAtivaContext (services/lojaAtiva não é importado aqui para não criar ciclo).
+type AjusteConfig = (cfg: ConfiguracoesLojaIsolada) => ConfiguracoesLojaIsolada;
+let ajusteDaLojaAtiva: AjusteConfig | null = null;
+let cacheAjustado: { base: ConfiguracoesLojaIsolada; ajuste: AjusteConfig; config: ConfiguracoesLojaIsolada } | null = null;
+
+export function definirAjusteDaLojaAtiva(ajuste: ((cfg: ConfiguracoesLojaIsolada) => ConfiguracoesLojaIsolada) | null) {
+  ajusteDaLojaAtiva = ajuste;
+  cacheAjustado = null;
+}
+
+/**
+ * Configurações em uso na loja ativa: as da conta, com os dados próprios da loja ativa quando ela não é a
+ * principal (nome, CNPJ, telefone, logo, Instagram, link de avaliação, WhatsApp da vitrine, mensagens e termos).
+ */
+export function obterConfiguracoesLojaSincrono(userParam?: any): ConfiguracoesLojaIsolada {
+  const base = obterConfiguracoesContaSincrono(userParam);
+  const ajuste = ajusteDaLojaAtiva;
+  if (!ajuste) return base;
+  if (cacheAjustado && cacheAjustado.base === base && cacheAjustado.ajuste === ajuste) return cacheAjustado.config;
+  const config = ajuste(base);
+  cacheAjustado = { base, ajuste, config };
+  return config;
+}
+
 /**
  * Carrega as configurações da loja validando a autenticação e a autorização da conta no Supabase.
  * Bloqueia qualquer tentativa de consultar configurações de outro usuário (targetUserId divergente).
@@ -678,7 +769,7 @@ export async function salvarConfiguracoesLoja(
     throw new Error('Acesso negado: tentativa de gravar configurações vinculadas a outro usuário.');
   }
 
-  const configAtual = obterConfiguracoesLojaSincrono(user);
+  const configAtual = obterConfiguracoesContaSincrono(user);
   const temaEscolhido = normalizarTemaVisual(
     novaConfig.temaVisual !== undefined ? novaConfig.temaVisual : configAtual.temaVisual
   );
@@ -766,7 +857,7 @@ export async function salvarConfiguracoesLoja(
 
 /** Maquininha pelo id; sem id (ou id removido), a maquininha padrão da conta. */
 export function obterMaquininha(maquininhaId?: string): Maquininha {
-  const cfg = obterConfiguracoesLojaSincrono();
+  const cfg = obterConfiguracoesContaSincrono();
   return (
     cfg.maquininhas.find((m) => m.id === maquininhaId) ||
     cfg.maquininhas.find((m) => m.id === cfg.maquininhaPadraoId) ||
@@ -1064,8 +1155,13 @@ export function parsearValorMonetarioBR(entrada: any): ValidacaoValorMonetario {
  * Se houver valor específico salvo no histórico daquela competência, utiliza-o;
  * caso contrário, utiliza a meta mensal vigente da conta (ou META_FATURAMENTO_PADRAO se ainda não configurada).
  */
-export function obterMetaFinanceiraConta(opcoes?: { competencia?: string; user?: any }): number {
-  const cfg = obterConfiguracoesLojaSincrono(opcoes?.user);
+export function obterMetaFinanceiraConta(opcoes?: { competencia?: string; user?: any; chaveCaixa?: string | null }): number {
+  const cfgConta = obterConfiguracoesContaSincrono(opcoes?.user);
+  // Loja separada (caixa próprio): meta própria; o caixa da loja principal usa a meta da conta
+  const doCaixa = opcoes?.chaveCaixa ? cfgConta.metasPorCaixa?.[opcoes.chaveCaixa] : null;
+  const cfg = opcoes?.chaveCaixa
+    ? { historicoMetasMensais: sanitizarHistoricoMetas(doCaixa?.historico), metaFaturamentoMensal: doCaixa?.meta }
+    : cfgConta;
   const comp =
     opcoes?.competencia && /^\d{4}-\d{2}$/.test(opcoes.competencia)
       ? opcoes.competencia
@@ -1146,7 +1242,7 @@ export function calcularResumoMetaFinanceira(
  */
 export async function salvarMetaFinanceiraConta(
   valorEntrada: any,
-  opcoes?: { competencia?: string; targetUserId?: string }
+  opcoes?: { competencia?: string; targetUserId?: string; chaveCaixa?: string | null }
 ): Promise<{ config: ConfiguracoesLojaIsolada; valorSalvo: number; competencia: string }> {
   const validacao = parsearValorMonetarioBR(valorEntrada);
   if (!validacao.valido) {
@@ -1158,7 +1254,12 @@ export async function salvarMetaFinanceiraConta(
       ? opcoes.competencia
       : obterChaveCompetenciaMensal();
 
-  const cfgAtual = obterConfiguracoesLojaSincrono();
+  const cfgConta = obterConfiguracoesContaSincrono();
+  const chaveCaixa = opcoes?.chaveCaixa || null;
+  const doCaixa = chaveCaixa ? cfgConta.metasPorCaixa?.[chaveCaixa] : null;
+  const cfgAtual = chaveCaixa
+    ? { historicoMetasMensais: sanitizarHistoricoMetas(doCaixa?.historico), metaFaturamentoMensal: sanitizarNumeroMeta(doCaixa?.meta) }
+    : cfgConta;
   const novoHistorico: Record<string, number> = {
     ...(cfgAtual.historicoMetasMensais || {}),
     [competencia]: validacao.valor,
@@ -1172,10 +1273,12 @@ export async function salvarMetaFinanceiraConta(
       : cfgAtual.metaFaturamentoMensal;
 
   const configSalva = await salvarConfiguracoesLoja(
-    {
-      metaFaturamentoMensal: novaMetaPadrao,
-      historicoMetasMensais: novoHistorico,
-    },
+    chaveCaixa
+      ? { metasPorCaixa: { ...(cfgConta.metasPorCaixa || {}), [chaveCaixa]: { meta: novaMetaPadrao, historico: novoHistorico } } }
+      : {
+          metaFaturamentoMensal: novaMetaPadrao,
+          historicoMetasMensais: novoHistorico,
+        },
     opcoes?.targetUserId
   );
 
@@ -1375,7 +1478,7 @@ export async function gerarBackupConta() {
   return {
     geradoEm: new Date().toISOString(),
     conta: authData?.user?.email || '',
-    configuracoes: obterConfiguracoesLojaSincrono(),
+    configuracoes: obterConfiguracoesContaSincrono(),
     ordens_servico: ordens,
     clientes,
     cad_fornecedores: fornecedores,
@@ -1441,7 +1544,7 @@ export function extrairDiasGarantia(valor: any): number | null {
  */
 export function obterPrazoGarantiaConfiguradoLoja(): number {
   try {
-    const configIsolada = obterConfiguracoesLojaSincrono();
+    const configIsolada = obterConfiguracoesContaSincrono();
     const dias = extrairDiasGarantia(configIsolada?.prazoGarantiaDias);
     if (dias !== null && dias > 0) {
       return Math.max(GARANTIA_LEGAL_DIAS, dias);
@@ -1916,7 +2019,13 @@ async function gravarComColunasDeTaxas<T extends { error: any }>(
   dados: Record<string, any>,
   executar: (d: Record<string, any>) => PromiseLike<T>
 ): Promise<T> {
-  const resultado = await executar(dados);
+  let resultado = await executar(dados);
+  // Sem a migração das lojas conectadas a coluna id_loja não existe: grava sem ela
+  if (resultado.error && 'id_loja' in dados && String(resultado.error.message || '').includes('id_loja')) {
+    const { id_loja: _semLoja, ...semLoja } = dados;
+    dados = semLoja;
+    resultado = await executar(dados);
+  }
   const msg = String(resultado.error?.message || '');
   const colunaAusente = resultado.error && COLUNAS_TAXAS.some((c) => msg.includes(c));
   if (!colunaAusente) return resultado;
@@ -1926,11 +2035,14 @@ async function gravarComColunasDeTaxas<T extends { error: any }>(
 }
 
 /**
- * Número da OS: sequência por conta no banco (função gerar_numero_os, migração 20261025120000);
- * sem a migração, número aleatório. Em ambos os casos confere se o número ainda não existe.
+ * Número da OS: sequência por caixa no banco (proximo_numero_os, migração 20261208120000 — lojas
+ * separadas têm numeração própria). Sem ela, sequência por conta (gerar_numero_os, migração 20261025120000)
+ * ou número aleatório, conferindo se o número ainda não existe.
  */
-async function gerarNumeroOS(): Promise<string> {
-  const prefixo = obterConfiguracoesLojaSincrono().prefixoOS; // Configurações › Operacional
+async function gerarNumeroOS(idLoja: string | null): Promise<string> {
+  const prefixo = obterConfiguracoesContaSincrono().prefixoOS; // Configurações › Operacional
+  const porCaixa = await supabase.rpc('proximo_numero_os', { p_id_loja: idLoja, p_prefixo: prefixo || '' });
+  if (!porCaixa.error && typeof porCaixa.data === 'string' && porCaixa.data) return porCaixa.data;
   for (let tentativa = 0; tentativa < 6; tentativa++) {
     const { data, error } = await supabase.rpc('gerar_numero_os');
     const sequencia = Number(data);
@@ -2042,7 +2154,8 @@ export async function criarOrdemServico(payload: {
   status_os?: string;
   pagamentos?: any[];
 }): Promise<{ idOs: string; numeroOs: string }> {
-  const numeroOsGerado = await gerarNumeroOS();
+  const idLojaAtiva = obterIdLojaAtiva();
+  const numeroOsGerado = await gerarNumeroOS(idLojaAtiva);
   const idOsGerado = gerarId('os');
 
   // Cliente e aparelho: escolhido na lista = usa o cadastro; avulso = reaproveita só se WhatsApp e nome baterem
@@ -2104,6 +2217,8 @@ export async function criarOrdemServico(payload: {
     possui_garantia: possuiGarantiaFinal,
     data_abertura: payload.dataAbertura ? formatarDataParaBanco(payload.dataAbertura) : new Date().toISOString(),
   };
+  // Loja ativa do cabeçalho (lojas conectadas ou separadas, migração 20261208120000)
+  if (idLojaAtiva) dadosParaSalvar.id_loja = idLojaAtiva;
 
   const { data, error } = await gravarComColunasDeTaxas(dadosParaSalvar, (dados) =>
     // Só o que a tela usa: custo e lucro não são legíveis direto da tabela (migração 20261026180000)

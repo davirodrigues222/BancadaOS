@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Star } from 'lucide-react';
-import { obterConfiguracoesLojaSincrono, registrarPedidoAvaliacao } from '../services/api';
+import { registrarPedidoAvaliacao } from '../services/api';
+import { configuracaoDoRegistro } from '../services/lojaAtiva';
 import { abrirPedidoAvaliacao, avaliacaoSolicitadaEm, podePedirAvaliacao } from '../utils/whatsapp';
 import { formatarDataHora } from '../utils/formatadores';
 import type { OrdemServico } from '../types';
@@ -37,7 +38,7 @@ export const PedidoAvaliacaoOS: React.FC<Props> = ({ os, onRegistrado }) => {
 
   if (!podePedirAvaliacao(os)) return null;
 
-  const temLink = !!obterConfiguracoesLojaSincrono().linkAvaliacaoGoogle;
+  const temLink = !!configuracaoDoRegistro(os.id_loja).linkAvaliacaoGoogle;
   const temWhatsapp = !!os.cliente?.whatsapp;
   const quando = avaliacaoSolicitadaEm(os);
 

@@ -1,7 +1,10 @@
 {
   "rewrites": [
     { "source": "/acompanhar/:codigo", "destination": "/index.html" },
-    { "source": "/orcamento/:codigo", "destination": "/index.html" }
+    { "source": "/orcamento/:codigo", "destination": "/index.html" },
+    { "source": "/vitrine/:codigo", "destination": "/index.html" },
+    { "source": "/vitrine/:codigo/:aparelho", "destination": "/index.html" },
+    { "source": "/lojista/:codigo", "destination": "/index.html" }
   ],
   "headers": [
     {
@@ -22,7 +25,7 @@
       ]
     },
     {
-      "source": "/(acompanhar|orcamento)/(.*)",
+      "source": "/(acompanhar|orcamento|lojista)/(.*)",
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
         { "key": "Referrer-Policy", "value": "no-referrer" }

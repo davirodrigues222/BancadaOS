@@ -15,6 +15,7 @@ const HistoricoServicos = lazy(() => import('./pages/HistoricoServicos').then((m
 const Configuracoes = lazy(() => import('./pages/Configuracoes').then((m) => ({ default: m.Configuracoes })));
 const NovaOS = lazy(() => import('./pages/NovaOS').then((m) => ({ default: m.NovaOS })));
 const Orcamentos = lazy(() => import('./pages/Orcamentos').then((m) => ({ default: m.Orcamentos })));
+const Aparelhos = lazy(() => import('./pages/Aparelhos').then((m) => ({ default: m.Aparelhos })));
 const GarantiaRetorno = lazy(() => import('./pages/Garantiaretorno').then((m) => ({ default: m.GarantiaRetorno })));
 const ClientesCadastro = lazy(() => import('./pages/cadastros/ClientesCadastro').then((m) => ({ default: m.ClientesCadastro })));
 const ServicosCadastro = lazy(() => import('./pages/cadastros/ServicosCadastro').then((m) => ({ default: m.ServicosCadastro })));
@@ -32,6 +33,7 @@ const FormasPagamentoCadastro = lazy(() =>
 const LandingPage = lazy(() => import('./pages/landing/LandingPage').then((m) => ({ default: m.LandingPage })));
 import { SECOES_CONFIGURACAO, SECOES_CONFIGURACAO_LIVRES } from './pages/configuracoes/secoes';
 import { OperadorContext } from './contexts/OperadorContext';
+import { LojaAtivaProvider } from './contexts/LojaAtivaContext';
 import { AssinaturaProvider } from './contexts/AssinaturaContext';
 import { PortaoAssinatura } from './components/PaywallAssinatura';
 import {
@@ -90,6 +92,7 @@ const NOMES_TELAS: Record<string, string> = {
   'nova-os': 'Nova ordem',
   orcamentos: 'Orçamentos',
   'garantia-retorno': 'Garantias e retornos',
+  aparelhos: 'Aparelhos à venda',
   configuracoes: 'Configurações',
   'cadastros:clientes': 'Cadastros › Clientes',
   'cadastros:servicos': 'Cadastros › Serviços',
@@ -626,6 +629,7 @@ export default function App() {
         sairDaConta,
       }}
     >
+      <LojaAtivaProvider conta={userId || ''} operador={operador}>
       <Layout
         activeTab={activeTab}
         setActiveTab={navegar}
@@ -684,6 +688,7 @@ export default function App() {
             {activeTab === 'nova-os' && <NovaOS onNavigate={navegar} />}
             {activeTab === 'orcamentos' && <Orcamentos />}
             {activeTab === 'garantia-retorno' && <GarantiaRetorno />}
+            {activeTab === 'aparelhos' && <Aparelhos />}
             {activeTab === 'cadastros' && (
               <>
                 {secaoCadastro === 'clientes' && <ClientesCadastro />}
@@ -699,6 +704,7 @@ export default function App() {
           </>
         )}
       </Layout>
+      </LojaAtivaProvider>
     </OperadorContext.Provider>
   );
 }

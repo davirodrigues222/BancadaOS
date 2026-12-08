@@ -25,9 +25,11 @@ interface Props extends PropsAba {
   metaInput: string;
   setMetaInput: (v: string) => void;
   erroMeta: string | null;
+  /** Lojas separadas: nome do caixa cuja meta está sendo editada */
+  caixaMeta?: string;
 }
 
-export const AbaFinanceiro: React.FC<Props> = ({ config, alterar, metaInput, setMetaInput, erroMeta }) => {
+export const AbaFinanceiro: React.FC<Props> = ({ config, alterar, metaInput, setMetaInput, erroMeta, caixaMeta }) => {
   // Normaliza as taxas de cada maquininha: uma configuração no formato antigo (por faixa) não quebra a tela
   const maquininhas = (config.maquininhas || []).map((m) => ({ ...m, taxas: normalizarTaxasMaquininha(m.taxas) }));
   const { maquininhaPadraoId } = config;
@@ -93,7 +95,11 @@ export const AbaFinanceiro: React.FC<Props> = ({ config, alterar, metaInput, set
           </p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Campo label="Meta mensal de faturamento (R$)" erro={erroMeta} dica="Vale para o mês atual.">
+          <Campo
+            label="Meta mensal de faturamento (R$)"
+            erro={erroMeta}
+            dica={caixaMeta ? `Vale para o mês atual, no caixa ${caixaMeta} (troque a loja no topo para outro caixa).` : 'Vale para o mês atual.'}
+          >
             <input
               value={metaInput}
               onChange={(e) => setMetaInput(e.target.value)}

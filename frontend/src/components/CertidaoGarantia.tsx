@@ -1,6 +1,8 @@
 import React from 'react';
 import type { OrdemServico } from '../types';
-import { obterConfiguracoesLojaSincrono } from '../services/api';
+import { obterConfiguracoesContaSincrono } from '../services/api';
+import { useLojaAtiva } from '../contexts/LojaAtivaContext';
+import { configuracaoDaLoja, lojaDoRegistro, obterIdLojaAtiva } from '../services/lojaAtiva';
 import { itensVisiveisChecklist, rotuloItemChecklist } from '../utils/checklist';
 import { formatarValor } from '../utils/formatadores';
 import { GARANTIA_LEGAL_DIAS } from '../utils/conformidade';
@@ -30,8 +32,9 @@ const NOMES_FORMATO = {
 
 /** Comprovante de entrada / certidão de garantia da OS recém-criada, no formato configurado pela loja. */
 export const CertidaoGarantia: React.FC<Props> = ({ os, onClose }) => {
-  // Identidade, termos, contatos e formato de papel da conta ativa (Configurações)
-  const cfg = obterConfiguracoesLojaSincrono();
+  // Identidade da loja da OS (a principal usa a de Configurações); termos e formato de papel da conta
+  const { lojas } = useLojaAtiva();
+  const cfg = configuracaoDaLoja(obterConfiguracoesContaSincrono(), lojaDoRegistro(lojas, os.id_loja || obterIdLojaAtiva()));
   const formato = cfg.formatoImpressao;
   const termica = formato === 'TERMICA_80';
 

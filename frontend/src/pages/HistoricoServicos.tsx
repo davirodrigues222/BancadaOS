@@ -4,6 +4,7 @@ import {
   excluirOrdemServico,
   editarOrdemServico,
   buscarFornecedores,
+  obterConfiguracoesContaSincrono,
   obterConfiguracoesLojaSincrono,
   diaLocalDaData,
   modalidadeDaForma,
@@ -63,6 +64,8 @@ import {
   classeFormato,
 } from "../components/impressao";
 import { useOperador } from "../contexts/OperadorContext";
+import { useLojaAtiva } from "../contexts/LojaAtivaContext";
+import { configuracaoDaLoja, configuracaoDoRegistro, lojaDoRegistro } from "../services/lojaAtiva";
 import { comAutorizacaoAdmin } from "../services/acesso";
 import {
   EVENTO_FORMAS_PAGAMENTO,
@@ -162,6 +165,8 @@ export const HistoricoServicos: React.FC = () => {
     setOsParaAvaliar((atual) => (atual ? marcar(atual) : atual));
   };
   const { pode, operador } = useOperador();
+  // Lojas separadas: só as OS e as peças do caixa da loja ativa
+  const { filtrarCaixa, caixaAtivo, lojas } = useLojaAtiva();
   // Custo e lucro só para quem tem acesso financeiro (o banco também não entrega: migração 20261026180000)
   const veCustos = pode("tela_relatorios");
   const [osParaImprimir, setOsParaImprimir] = useState<OrdemServico | null>(
@@ -230,7 +235,8 @@ export const HistoricoServicos: React.FC = () => {
     setLoading(true);
     setErroCarregamento(null);
     try {
-      const [lista, resFornecedores] = await Promise.all([buscarOrdensServico(forcar), buscarFornecedores()]);
+      const [todas, resFornecedores] = await Promise.all([buscarOrdensServico(forcar), buscarFornecedores()]);
+      const lista = filtrarCaixa(todas);
       setOrdens(lista);
       setFornecedoresCadastrados(resFornecedores);
       return lista;
@@ -299,6 +305,14 @@ export const HistoricoServicos: React.FC = () => {
     return () => window.removeEventListener(EVENTO_FORMAS_PAGAMENTO, carregarFormas);
   }, []);
 
+  // Trocou a loja ativa para outro caixa: recarrega a lista
+  const caixaCarregado = useRef(caixaAtivo);
+  useEffect(() => {
+    if (caixaCarregado.current === caixaAtivo) return;
+    caixaCarregado.current = caixaAtivo;
+    carregarHistorico();
+  }, [caixaAtivo]);
+
   // Esc fecha o modal de cima: pré-visualização de impressão, exclusão (fora do meio da exclusão) ou
   // detalhes. A edição não fecha no Esc, para um toque sem querer não descartar o que foi alterado.
   useEffect(() => {
@@ -351,7 +365,7 @@ export const HistoricoServicos: React.FC = () => {
     setEstoqueEdicao(null);
     const idEdicao = os.id_os;
     edicaoAbertaRef.current = idEdicao;
-    Promise.all([listarPecasDaOS(idEdicao), listarPecasEstoque().catch(() => null)])
+    Promise.all([listarPecasDaOS(idEdicao), listarPecasEstoque().then((l) => filtrarCaixa(l)).catch(() => null)])
       .then(([daOS, catalogo]) => {
         if (edicaoAbertaRef.current !== idEdicao) return; // outra OS aberta nesse meio-tempo
         const custoEstoque = custoTotalPecas(daOS) ?? 0;
@@ -451,7 +465,7 @@ export const HistoricoServicos: React.FC = () => {
       if (
         novo === "ENTREGUE" &&
         atualizada &&
-        obterConfiguracoesLojaSincrono().linkAvaliacaoGoogle &&
+        configuracaoDoRegistro(atualizada.id_loja).linkAvaliacaoGoogle &&
         !avaliacaoSolicitadaEm(atualizada)
       ) {
         setOsParaAvaliar(atualizada);
@@ -660,7 +674,7 @@ export const HistoricoServicos: React.FC = () => {
       const listaAtualizada = await carregarHistorico();
 
       // Entregue agora, com link do Google cadastrado: oferece o pedido de avaliação na hora
-      if (acabouDeSerEntregue && obterConfiguracoesLojaSincrono().linkAvaliacaoGoogle) {
+      if (acabouDeSerEntregue && configuracaoDoRegistro(osParaEditar.id_loja).linkAvaliacaoGoogle) {
         const entregue = listaAtualizada.find((o) => o.id_os === idEditado);
         if (entregue && !avaliacaoSolicitadaEm(entregue)) setOsParaAvaliar(entregue);
       }
@@ -1731,10 +1745,11 @@ export const HistoricoServicos: React.FC = () => {
 
       {/* TEMPLATE DE IMPRESSÃO: identidade, termos, contatos e formato do papel vêm das Configurações */}
       {osParaImprimir && (() => {
-        const cfg = obterConfiguracoesLojaSincrono();
+        const os = osParaImprimir;
+        // Identidade da loja da OS (a principal usa a de Configurações)
+        const cfg = configuracaoDaLoja(obterConfiguracoesContaSincrono(), lojaDoRegistro(lojas, os.id_loja));
         const formato = cfg.formatoImpressao;
         const termica = formato === "TERMICA_80";
-        const os = osParaImprimir;
         const prazoGarantia = Math.max(GARANTIA_LEGAL_DIAS, Number(os.prazoGarantiaDias) || cfg.prazoGarantiaDias);
         return (
           <DocumentoParaImpressao formato={formato}>

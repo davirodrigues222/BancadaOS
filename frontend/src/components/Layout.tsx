@@ -10,7 +10,8 @@ import type { SecaoCadastro, SecaoConfiguracao } from '../types';
 import { SECOES_CONFIGURACAO } from '../pages/configuracoes/secoes';
 import { useOperador } from '../contexts/OperadorContext';
 import { type AbaSistema, PERMISSAO_POR_SECAO, podeAcessar, podeAcessarAba } from '../services/acesso';
-import { CARGOS, EVENTO_LOJAS_ATUALIZADAS, type Loja, listarLojas } from '../services/cadastros';
+import { CARGOS } from '../services/cadastros';
+import { useLojaAtiva } from '../contexts/LojaAtivaContext';
 import { useAssinatura } from '../contexts/AssinaturaContext';
 import { PLANOS, diasRestantes, ehCortesia, formatarPrecoPlano } from '../services/assinatura';
 import { NomeBancadaOS, SimboloBancadaOS } from './Marca';
@@ -94,6 +95,7 @@ const ITENS_OPERACAO: ItemMenu[] = [
   { id: 'nova-os', label: 'Nova ordem', icone: ['M12 4v16m8-8H4'] },
   { id: 'orcamentos', label: 'Orçamentos', icone: ['M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z'] },
   { id: 'garantia-retorno', label: 'Garantias e retornos', icone: ['M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z'] },
+  { id: 'aparelhos', label: 'Aparelhos à venda', icone: ['M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z'] },
 ];
 
 const ITEM_CONFIGURACOES: ItemMenu = {
@@ -255,9 +257,24 @@ export const Layout: React.FC<Props> = ({
     );
   };
 
-  // Loja exibida no cabeçalho: a primeira loja ativa do funcionário; sem vínculo, a loja principal
-  const [lojas, setLojas] = useState<Loja[]>([]);
+  // Loja ativa (onde OS, despesas e peças são lançadas): o funcionário começa na loja dele
+  const { lojaAtiva: lojaAtual, lojasPermitidas, trocarLojaAtiva, grupos, variosCaixas } = useLojaAtiva();
   const [menuPerfilAberto, setMenuPerfilAberto] = useState(false);
+  const [menuLojaAberto, setMenuLojaAberto] = useState(false);
+  const menuLojaRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menuLojaAberto) return;
+    const aoClicar = (e: MouseEvent) => {
+      if (!menuLojaRef.current?.contains(e.target as Node)) setMenuLojaAberto(false);
+    };
+    const aoTeclar = (e: KeyboardEvent) => e.key === 'Escape' && setMenuLojaAberto(false);
+    document.addEventListener('mousedown', aoClicar);
+    document.addEventListener('keydown', aoTeclar);
+    return () => {
+      document.removeEventListener('mousedown', aoClicar);
+      document.removeEventListener('keydown', aoTeclar);
+    };
+  }, [menuLojaAberto]);
   const menuPerfilRef = useRef<HTMLDivElement>(null);
   // Fecha o menu do perfil ao clicar fora dele (em qualquer lugar da página) ou com Esc
   useEffect(() => {
@@ -273,21 +290,12 @@ export const Layout: React.FC<Props> = ({
       document.removeEventListener('keydown', aoTeclar);
     };
   }, [menuPerfilAberto]);
-  useEffect(() => {
-    const carregarLojas = () => listarLojas().then(setLojas).catch(() => setLojas([]));
-    carregarLojas();
-    window.addEventListener(EVENTO_LOJAS_ATUALIZADAS, carregarLojas);
-    return () => window.removeEventListener(EVENTO_LOJAS_ATUALIZADAS, carregarLojas);
-  }, [session?.user?.id]);
-
-  const lojasAtivas = lojas.filter((l) => l.ativo);
-  const lojasDoOperador = lojasAtivas.filter((l) => operador?.lojas.includes(l.id_loja));
-  const lojaAtual = lojasDoOperador[0] || lojasAtivas.find((l) => l.principal) || lojasAtivas[0] || null;
+  const podeTrocarLoja = lojasPermitidas.length > 1;
+  const nomeCaixa = (idCaixa: string | null | undefined) => grupos.find((g) => g.id === idCaixa)?.nome || '';
   const nomeLojaCabecalho = lojaAtual?.nome || nomeLoja;
   const detalheLojaCabecalho = lojaAtual
     ? [lojaAtual.cidade, lojaAtual.uf].filter(Boolean).join(' - ') || (lojaAtual.principal ? 'Loja principal' : 'Loja')
     : subtitulo;
-  const outrasLojas = Math.max(0, lojasDoOperador.length - 1);
 
   const userName = operador?.nome || session?.user?.user_metadata?.nome_responsavel || 'Usuário';
   const userCargo = operador?.proprietario ? 'Proprietário da conta' : operador ? CARGOS[operador.cargo]?.label : '';
@@ -307,6 +315,7 @@ export const Layout: React.FC<Props> = ({
     'nova-os': 'Nova ordem',
     orcamentos: 'Orçamentos',
     'garantia-retorno': 'Garantias e retornos',
+    aparelhos: 'Aparelhos à venda',
     cadastros: 'Cadastros',
     configuracoes: 'Configurações',
   };
@@ -612,32 +621,80 @@ export const Layout: React.FC<Props> = ({
               <span className="hidden lg:inline">Assistente</span>
             </button>
 
-            {/* Loja */}
-            <div
-              className="flex items-center space-x-2 sm:space-x-3 bg-[#0d121c] border border-zinc-800/80 rounded-xl px-2 sm:px-3.5 py-1.5 shadow-sm max-w-[150px] sm:max-w-[220px]"
-              title={lojaAtual ? `Loja: ${lojaAtual.nome}` : nomeLojaCabecalho}
-            >
-              {logoUrl ? (
-                <img
-                  src={logoUrl}
-                  alt={nomeLojaCabecalho}
-                  className="w-7 h-7 sm:w-8 sm:h-8 object-contain rounded-lg bg-zinc-950 p-0.5 sm:p-1 border border-zinc-800 shrink-0"
-                />
-              ) : (
-                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-blue-600/15 border border-blue-500/30 flex items-center justify-center text-blue-400 font-extrabold text-xs shrink-0">
-                  {nomeLojaCabecalho.charAt(0).toUpperCase()}
+            {/* Loja ativa: com mais de uma loja vira um menu para trocar onde os lançamentos entram */}
+            <div className="relative" ref={menuLojaRef}>
+              <button
+                type="button"
+                onClick={() => podeTrocarLoja && setMenuLojaAberto((v) => !v)}
+                aria-haspopup={podeTrocarLoja ? 'menu' : undefined}
+                aria-expanded={podeTrocarLoja ? menuLojaAberto : undefined}
+                disabled={!podeTrocarLoja}
+                className={`flex items-center space-x-2 sm:space-x-3 bg-[#0d121c] border border-zinc-800/80 rounded-xl px-2 sm:px-3.5 py-1.5 shadow-sm max-w-[150px] sm:max-w-[240px] transition disabled:cursor-default ${
+                  podeTrocarLoja ? 'hover:border-zinc-700' : ''
+                }`}
+                title={lojaAtual ? `Loja: ${lojaAtual.nome}${podeTrocarLoja ? ' (clique para trocar)' : ''}` : nomeLojaCabecalho}
+              >
+                {logoUrl ? (
+                  <img
+                    src={logoUrl}
+                    alt={nomeLojaCabecalho}
+                    className="w-7 h-7 sm:w-8 sm:h-8 object-contain rounded-lg bg-zinc-950 p-0.5 sm:p-1 border border-zinc-800 shrink-0"
+                  />
+                ) : (
+                  <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-blue-600/15 border border-blue-500/30 flex items-center justify-center text-blue-400 font-extrabold text-xs shrink-0">
+                    {nomeLojaCabecalho.charAt(0).toUpperCase()}
+                  </div>
+                )}
+                <div className="text-left pr-1 min-w-0 hidden sm:block">
+                  <div className="flex items-center space-x-1.5">
+                    <h4 className="text-xs font-bold text-white truncate leading-tight">{nomeLojaCabecalho}</h4>
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 animate-pulse" title="Sistema online" />
+                  </div>
+                  <p className="text-[10px] text-zinc-400 truncate mt-0.5 font-medium">{detalheLojaCabecalho}</p>
+                </div>
+                {podeTrocarLoja && (
+                  <svg className="w-3.5 h-3.5 text-zinc-500 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                )}
+              </button>
+
+              {menuLojaAberto && (
+                <div role="menu" className="absolute right-0 mt-2 w-64 z-50 bg-[#0c101a] border border-zinc-800 rounded-xl shadow-2xl overflow-hidden">
+                  <p className="px-4 pt-3 pb-2 text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Trabalhando na loja</p>
+                  <div className="max-h-72 overflow-y-auto pb-1">
+                    {lojasPermitidas.map((l) => {
+                      const ativa = l.id_loja === lojaAtual?.id_loja;
+                      return (
+                        <button
+                          key={l.id_loja}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={ativa}
+                          onClick={() => {
+                            trocarLojaAtiva(l.id_loja);
+                            setMenuLojaAberto(false);
+                          }}
+                          className={`w-full text-left px-4 py-2.5 text-xs transition flex items-center justify-between gap-3 ${
+                            ativa ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-200 hover:bg-zinc-800'
+                          }`}
+                        >
+                          <span className="min-w-0">
+                            <span className="block font-bold truncate">{l.nome}</span>
+                            {variosCaixas && (
+                              <span className="block text-[10px] font-medium text-zinc-500 truncate mt-0.5">Caixa: {nomeCaixa(l.id_caixa)}</span>
+                            )}
+                          </span>
+                          {ativa && <span className="w-2 h-2 rounded-full bg-blue-400 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="px-4 py-2.5 border-t border-zinc-800/60 text-[10px] text-zinc-500">
+                    OS, despesas e peças novas entram na loja escolhida.
+                  </p>
                 </div>
               )}
-              <div className="text-left pr-1 min-w-0 hidden sm:block">
-                <div className="flex items-center space-x-1.5">
-                  <h4 className="text-xs font-bold text-white truncate leading-tight">{nomeLojaCabecalho}</h4>
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 animate-pulse" title="Loja conectada" />
-                </div>
-                <p className="text-[10px] text-zinc-400 truncate mt-0.5 font-medium">
-                  {detalheLojaCabecalho}
-                  {outrasLojas > 0 && <span className="text-blue-400"> +{outrasLojas}</span>}
-                </p>
-              </div>
             </div>
 
             {/* Perfil do funcionário */}

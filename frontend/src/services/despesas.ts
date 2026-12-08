@@ -1,6 +1,7 @@
 import { supabase } from './supabaseClient';
 import { buscarTodasAsLinhas } from './paginacao';
 import { MENSAGEM_SEM_PERMISSAO, ehRecusaDePermissao, exigirLinhaAfetada } from './errosBanco';
+import { obterIdLojaAtiva } from './lojaAtiva';
 
 // ==========================================
 // Despesas da loja (migração 20261108120000_despesas.sql).
@@ -21,9 +22,11 @@ export interface Despesa {
   recorrencia: string | null;
   observacoes: string | null;
   criado_por: string | null;
+  /** Loja onde foi lançada (lojas conectadas/separadas); sem loja = loja principal */
+  id_loja?: string | null;
 }
 
-export type DadosDespesa = Omit<Despesa, 'id' | 'recorrencia' | 'criado_por'>;
+export type DadosDespesa = Omit<Despesa, 'id' | 'recorrencia' | 'criado_por' | 'id_loja'>;
 
 export const CATEGORIAS_DESPESA = [
   'Aluguel',
@@ -111,7 +114,12 @@ export async function criarDespesa(dados: DadosDespesa, repetirMeses = 1): Promi
     data_pagamento: i === 0 ? base.data_pagamento : null,
     recorrencia,
   }));
-  const { error } = await supabase.from('despesas').insert(linhas);
+  // Vai para a loja ativa do cabeçalho; sem a migração das lojas conectadas, grava sem a loja
+  const idLoja = obterIdLojaAtiva();
+  let { error } = await supabase.from('despesas').insert(idLoja ? linhas.map((l) => ({ ...l, id_loja: idLoja })) : linhas);
+  if (error && idLoja && String(error.message || '').includes('id_loja')) {
+    ({ error } = await supabase.from('despesas').insert(linhas));
+  }
   if (error) tratarErro(error, 'Não foi possível salvar a despesa.');
 }
 

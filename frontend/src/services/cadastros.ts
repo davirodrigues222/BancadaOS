@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import type { MensagensWhatsapp } from './api';
 import { buscarTodasAsLinhas } from './paginacao';
 import { MENSAGEM_SEM_PERMISSAO, ehRecusaDePermissao, exigirLinhaAfetada } from './errosBanco';
 import { contaDoUsuario } from './contaLogin';
@@ -102,6 +103,8 @@ export interface Cliente {
   cpf_cnpj: string | null;
   email?: string | null;
   observacoes?: string | null; // coluna opcional (migração de colunas opcionais)
+  /** Revendedor: na venda de aparelhos já vem o valor e a garantia de lojista (migração 20261208150000). */
+  lojista?: boolean | null;
 }
 
 export async function listarClientes(): Promise<Cliente[]> {
@@ -123,19 +126,40 @@ export async function salvarCliente(dados: Omit<Cliente, 'id_cliente'>, idClient
     cpf_cnpj: dados.cpf_cnpj?.trim() || null,
     email: dados.email?.trim() || null,
     observacoes: dados.observacoes?.trim() || null,
+    ...(dados.lojista !== undefined ? { lojista: !!dados.lojista } : {}),
   };
   const novoId = gerarId();
   const userId = idCliente ? undefined : contaDoUsuario((await supabase.auth.getUser()).data?.user) || undefined;
 
   return gravarComColunasOpcionais(
     payload,
-    ['email', 'observacoes'],
+    ['email', 'observacoes', 'lojista'],
     (p) =>
       idCliente
         ? supabase.from('clientes').update(p).eq('id_cliente', idCliente)
         : supabase.from('clientes').insert([{ id_cliente: novoId, ...p, ...(userId ? { user_id: userId } : {}) }]),
     'clientes'
   );
+}
+
+/** Cadastro rápido (venda de aparelhos): cria o cliente e devolve o id. */
+export async function criarClienteRapido(dados: { nome: string; whatsapp: string; cpf_cnpj?: string | null; lojista: boolean }): Promise<string> {
+  const id = gerarId();
+  const userId = contaDoUsuario((await supabase.auth.getUser()).data?.user) || undefined;
+  await gravarComColunasOpcionais(
+    {
+      id_cliente: id,
+      nome: dados.nome.trim(),
+      whatsapp: dados.whatsapp.trim(),
+      cpf_cnpj: dados.cpf_cnpj?.trim() || null,
+      lojista: dados.lojista,
+      ...(userId ? { user_id: userId } : {}),
+    },
+    ['lojista'],
+    (p) => supabase.from('clientes').insert([p]),
+    'clientes'
+  );
+  return id;
 }
 
 /** Exclui o cliente. Bloqueia se houver ordens de serviço vinculadas (para não deixar OS órfãs). */
@@ -345,10 +369,47 @@ export interface Loja {
   uf: string | null;
   principal: boolean;
   ativo: boolean;
+  /** Lojas com o mesmo caixa dividem o financeiro (migração 20261208120000). */
+  id_caixa?: string | null;
+  /** Dados próprios da loja que não é a principal (migração 20261209090000). */
+  configuracoes?: ConfigProprioLoja | null;
   created_at?: string;
 }
 
-export type LojaInput = Omit<Loja, 'id_loja' | 'created_at'>;
+/**
+ * O que cada loja (fora a principal) tem de próprio, além de nome, CNPJ, telefone, e-mail e endereço.
+ * A loja principal usa Configurações. PIX, horário, taxas e o resto valem para todas as lojas.
+ */
+export interface ConfigProprioLoja {
+  subtitulo?: string;
+  inscricaoEstadual?: string;
+  instagram?: string;
+  /** true (ou ausente) = mesma logo da loja principal. */
+  usarLogoPrincipal?: boolean;
+  logoUrl?: string;
+  linkAvaliacaoGoogle?: string;
+  vitrineUsarTelefoneLoja?: boolean;
+  vitrineWhatsapp?: string;
+  mensagensWhatsapp?: MensagensWhatsapp;
+  termosGarantiaTexto?: string;
+  termosGarantiaAparelhosTexto?: string;
+}
+
+export const CHAVES_CONFIG_PROPRIA_LOJA = [
+  'subtitulo',
+  'inscricaoEstadual',
+  'instagram',
+  'usarLogoPrincipal',
+  'logoUrl',
+  'linkAvaliacaoGoogle',
+  'vitrineUsarTelefoneLoja',
+  'vitrineWhatsapp',
+  'mensagensWhatsapp',
+  'termosGarantiaTexto',
+  'termosGarantiaAparelhosTexto',
+] as const;
+
+export type LojaInput = Omit<Loja, 'id_loja' | 'created_at' | 'id_caixa'> & { id_caixa?: string | null };
 
 /** Endereço em uma linha para documentos impressos: "Rua X, 100 - Centro, Fortaleza - CE" */
 export function enderecoCompletoLoja(l: Pick<Loja, 'logradouro' | 'numero' | 'bairro' | 'cidade' | 'uf'>): string {
@@ -379,10 +440,32 @@ export async function salvarLoja(dados: LojaInput, idLoja?: string): Promise<voi
     if (error) tratarErro(error, 'lojas');
   }
 
-  const { error } = idLoja
-    ? await supabase.from('lojas').update(dados).eq('id_loja', idLoja)
-    : await supabase.from('lojas').insert([dados]);
+  const gravar = (d: Partial<LojaInput>) =>
+    idLoja ? supabase.from('lojas').update(d).eq('id_loja', idLoja) : supabase.from('lojas').insert([d]);
+  let { error } = await gravar(dados);
+  // Sem a migração 20261209090000 a coluna configuracoes não existe: grava o resto
+  if (error && 'configuracoes' in dados && String(error.message || '').includes('configuracoes')) {
+    const { configuracoes: _semConfig, ...semConfig } = dados;
+    ({ error } = await gravar(semConfig));
+  }
   if (error) tratarErro(error, 'lojas');
+}
+
+/**
+ * Salva, a partir de Configurações, os dados de uma loja que não é a principal (ou só a identidade da principal).
+ * Só as chaves enviadas mudam.
+ */
+export async function salvarConfiguracoesDaLoja(
+  idLoja: string,
+  identidade: { nome?: string; cnpj?: string; telefone?: string; email?: string },
+  config: ConfigProprioLoja
+): Promise<void> {
+  const { error } = await supabase.rpc('salvar_configuracoes_da_loja', { p_id_loja: idLoja, p_identidade: identidade, p_config: config });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883')
+      throw new Error('Rode a migração 20261209090000_lojas_dados_proprios.sql no Supabase para salvar os dados de cada loja.');
+    tratarErro(error, 'lojas');
+  }
 }
 
 export async function excluirLoja(idLoja: string): Promise<void> {
@@ -408,6 +491,7 @@ export const PERMISSOES_DISPONIVEIS = [
   { chave: 'tela_cadastros', label: 'Cadastros: clientes, serviços, fornecedores e estoque', grupo: 'Telas' },
   { chave: 'tela_empresa', label: 'Cadastros: lojas, funcionários e formas de pagamento', grupo: 'Telas' },
   { chave: 'tela_configuracoes', label: 'Configurações', grupo: 'Telas' },
+  { chave: 'tela_aparelhos', label: 'Aparelhos à venda: estoque e vitrine', grupo: 'Telas' },
   { chave: 'excluir_os', label: 'Excluir ordens de serviço', grupo: 'Ações' },
 ] as const;
 

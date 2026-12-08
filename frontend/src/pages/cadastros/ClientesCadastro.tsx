@@ -17,6 +17,7 @@ import {
   Carregando,
   FiltroSegmentado,
   ListaCadastro,
+  Toggle,
   ModalConfirmacao,
   ModalDetalhes,
   PaginaCadastro,
@@ -35,7 +36,7 @@ import {
 } from '../../utils/formatadores';
 import { baixarArquivo } from '../../utils/arquivo';
 
-const FORM_VAZIO = { nome: '', whatsapp: '', email: '', cpf_cnpj: '', observacoes: '' };
+const FORM_VAZIO = { nome: '', whatsapp: '', email: '', cpf_cnpj: '', observacoes: '', lojista: false };
 type FormCliente = typeof FORM_VAZIO;
 type Erros = Partial<Record<keyof FormCliente, string>>;
 
@@ -99,6 +100,7 @@ export const ClientesCadastro: React.FC = () => {
       email: c.email || '',
       cpf_cnpj: mascaraCpfCnpj(c.cpf_cnpj || ''),
       observacoes: c.observacoes || '',
+      lojista: !!c.lojista,
     });
     setErros({});
     setEditandoId(c.id_cliente);
@@ -120,6 +122,7 @@ export const ClientesCadastro: React.FC = () => {
           email: form.email,
           cpf_cnpj: somenteDigitos(form.cpf_cnpj) ? form.cpf_cnpj : null,
           observacoes: form.observacoes,
+          lojista: form.lojista,
         },
         editandoId || undefined
       );
@@ -252,6 +255,14 @@ export const ClientesCadastro: React.FC = () => {
               className={inputCls()}
             />
           </Campo>
+          <div className="md:col-span-12">
+            <Toggle
+              checked={form.lojista}
+              onChange={(v) => setForm((f) => ({ ...f, lojista: v }))}
+              label="Lojista (revendedor)"
+              descricao="Na venda de aparelhos já vem o valor e a garantia de lojista."
+            />
+          </div>
         </div>
       </CardFormulario>
 
@@ -286,7 +297,10 @@ export const ClientesCadastro: React.FC = () => {
               return (
                 <tr key={c.id_cliente} className={`hover:bg-zinc-800/20 transition ${editandoId === c.id_cliente ? 'bg-blue-500/5' : ''}`}>
                   <td className="px-4 sm:px-5 py-3">
-                    <p className="font-bold text-white">{c.nome}</p>
+                    <div className="flex items-center gap-2">
+                      <p className="font-bold text-white">{c.nome}</p>
+                      {c.lojista && <Badge cor="azul">Lojista</Badge>}
+                    </div>
                     {c.email && <p className="text-[11px] text-zinc-500 mt-0.5">{c.email}</p>}
                   </td>
                   <td className="px-4 sm:px-5 py-3 text-zinc-300 whitespace-nowrap">
@@ -311,7 +325,7 @@ export const ClientesCadastro: React.FC = () => {
       {detalhe && (
         <ModalDetalhes
           titulo={detalhe.nome}
-          subtitulo={<Badge cor="verde">Cliente</Badge>}
+          subtitulo={detalhe.lojista ? <Badge cor="azul">Lojista</Badge> : <Badge cor="verde">Cliente</Badge>}
           itens={[
             ['Telefone / WhatsApp', detalhe.whatsapp ? mascaraTelefone(detalhe.whatsapp) : ''],
             ['E-mail', detalhe.email || ''],

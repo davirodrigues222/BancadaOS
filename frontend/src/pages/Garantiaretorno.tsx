@@ -10,8 +10,10 @@ import type { OrdemServico } from '../types';
 import { AvisoErroCarregamento } from '../components/AvisoErroCarregamento';
 import { formatarDataOS } from '../utils/formatadores';
 import { TriangleAlert } from 'lucide-react';
+import { useAoTrocarCaixa, useLojaAtiva } from '../contexts/LojaAtivaContext';
 
 export const GarantiaRetorno: React.FC = () => {
+  const { filtrarCaixa } = useLojaAtiva();
   const [ordens, setOrdens] = useState<OrdemServico[]>([]);
   const [servicosCadastrados, setServicosCadastrados] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,10 +40,12 @@ export const GarantiaRetorno: React.FC = () => {
     setLoading(true);
     setErroCarregamento(null);
     try {
-      const [listaOrdens, listaServicos] = await Promise.all([
+      const [todasOrdens, listaServicos] = await Promise.all([
         buscarOrdensServico(forcar),
         buscarServicosCadastrados(),
       ]);
+      // Lojas separadas: só as OS do caixa da loja ativa
+      const listaOrdens = filtrarCaixa(todasOrdens);
 
       setOrdens(listaOrdens);
       setServicosCadastrados(listaServicos);
@@ -63,6 +67,7 @@ export const GarantiaRetorno: React.FC = () => {
   useEffect(() => {
     carregarOrdens();
   }, []);
+  useAoTrocarCaixa(() => carregarOrdens());
 
   // Filtragem da Lista de Ordens
   const ordensFiltradas = useMemo(() => {

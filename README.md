@@ -118,6 +118,42 @@ Desenvolvido para atender desde a recepção no balcão até a bancada do técni
   ```
   Opcional: `GEMINI_MODELO` troca o modelo (padrão `gemini-3.6-flash`; reservas em `GEMINI_MODELOS_RESERVA`).
 
+### 15. Aparelhos à venda (estoque e vitrine)
+- **Cadastro:** menu **Aparelhos à venda**. Cada anúncio (marca, modelo, armazenamento, cor, lacrado/seminovo, fotos, descrição, acessórios) tem uma ou mais unidades, cada uma com IMEI opcional, bateria (obrigatória no seminovo), custo e fornecedor. Valor para o cliente obrigatório; venda para lojista opcional, com valor próprio. "Mostrar na vitrine" esconde o aparelho sem tirá-lo do estoque.
+- **Sem estoque:** o botão da caixa com X no card pausa as unidades disponíveis (ficam guardadas com IMEI, custo e bateria): o aparelho vai para Esgotados, sai das vitrines e não aparece para vender nem para troca. "Voltar ao estoque" reativa. Migração `20261209150000_vitrine_sem_estoque.sql`.
+- **Lista do lojista:** clicar no aparelho abre uma janela com fotos, especificações, defeito, acessórios e descrição.
+- **Vitrine do cliente:** link fixo por loja (/vitrine/<código>), com busca, filtros, parcelamento, página de cada aparelho e link individual. O aparelho sai da lista quando acabam as unidades; o link individual passa a mostrar "Vendido". Continua no ar com a assinatura vencida.
+- **Vitrine do lojista:** link de 24 horas (/lojista/<código>) com a lista enxuta e o valor de lojista; dá para marcar vários e mandar uma mensagem só. Sai do ar com a assinatura vencida.
+- **WhatsApp e parcelamento:** Configurações › Vitrine de aparelhos (número próprio ou o da loja; parcelas sem juros e taxa da maquininha repassada acima disso). Lá também fica a transferência de aparelhos entre lojas.
+- **Segurança:** IMEI, custo, fornecedor e observação interna nunca saem nas páginas públicas. Custo só para quem tem acesso financeiro. Permissão nova "Aparelhos à venda: estoque e vitrine" (gerente tem por padrão).
+- **Banco:** migração `20261208090000_vitrine_aparelhos.sql` (cria o bucket público "fotos-vitrine").
+
+### 16. Lojas conectadas ou separadas
+- **Ao cadastrar uma loja** (Cadastros › Lojas) o sistema pergunta se ela vai ser conectada com uma loja existente. **Conectadas** dividem o mesmo caixa; **separadas** têm caixa próprio. Dá para conectar ou desconectar depois, editando a loja: os lançamentos dela vão junto para o novo caixa.
+- **Por caixa:** Relatórios, Painel, meta do mês, despesas, comissões, numeração das OS e estoque de peças. **Da conta toda:** clientes, serviços, fornecedores, formas de pagamento, maquininhas e configurações.
+- **Loja ativa:** escolhida no topo do sistema (quando há mais de uma loja). OS, despesas e peças novas entram nela; o funcionário começa na loja dele. Dono e administradores escolhem o caixa em Painel e Relatórios, inclusive todos somados.
+- **Lojas que já existiam** começam todas conectadas; OS, despesas e peças antigas ficam com a loja principal. Com uma loja só, nada muda.
+- **Dados de cada loja:** a loja principal usa Configurações; as outras têm dados próprios: nome, CNPJ, telefone, e-mail, endereço, subtítulo, inscrição, Instagram, logo (ao cadastrar, o sistema pergunta se mantém a logo da principal), link de avaliação do Google, WhatsApp da vitrine, mensagens de WhatsApp e termos de garantia. Com uma loja dessas ativa no topo, Configurações edita os dados dela; PIX, horário, taxas, prazos e o resto valem para todas as lojas. Documentos, mensagens e a vitrine pública saem com os dados da loja do registro.
+- **Banco:** migrações `20261208120000_lojas_conectadas.sql` e `20261209090000_lojas_dados_proprios.sql`.
+
+### 17. Venda de aparelhos
+- **Vender:** Aparelhos à venda › **Nova venda** (ou **Vender** no card). Uma venda tem um ou mais aparelhos das lojas do caixa da loja ativa, um cliente (busca ou cadastro rápido), desconto, aparelho na troca, brindes e custos extras, pagamento dividido em até 4 formas (com as taxas da maquininha ou do cadastro) e o vendedor (padrão: quem está usando o sistema).
+- **Cliente lojista:** marcado em Cadastros › Clientes. Na venda já vêm o valor de lojista e a garantia de lojista; dá para mudar.
+- **Garantia e documento:** prazos padrão em Configurações › Vitrine de aparelhos (seminovo cliente/lojista; lacrado com garantia do fabricante ou da loja) e termos próprios. Cada venda imprime **termo de garantia** (a loja responde) ou **recibo** (sem garantia da loja), com IMEI de cada aparelho.
+- **Troca:** o aparelho recebido entra no estoque escondido da vitrine, marcado **Revisar**, com custo e preço iguais ao valor abatido. Se a troca vale mais que a venda, a loja paga a diferença ao cliente.
+- **Data passada e cancelamento:** só administrador ou com a liberação de um administrador. A venda com data passada conta no mês dessa data e a garantia começa nela; fica registrado quem lançou e quando. Cancelar devolve os aparelhos ao estoque e tira o valor do caixa.
+- **Editar venda:** mesma regra do cancelamento (administrador ou liberação). A janela da venda abre preenchida e permite mudar tudo, inclusive aparelhos e troca: aparelho que sai volta ao estoque, aparelho da troca que sai volta ao cliente (se ainda não foi vendido). Fica registrado quem editou por último. Se a comissão do mês já foi lançada como despesa, aparece um aviso para ajustar a despesa.
+- **Taxa repassada:** em cada pagamento com taxa dá para marcar que o cliente paga a taxa da maquininha; a loja recebe o valor cheio e a taxa não sai do lucro.
+- **Números:** a aba **Vendas** lista, filtra, reimprime, cancela e exporta CSV. As vendas entram na meta e no financeiro do Painel (não nos indicadores de ordens), em Relatórios (filtro de origem: OS, aparelhos ou os dois) e em Comissões › Regras › Venda de aparelhos (base lucro ou valor, % por vendedor).
+- **Banco:** migração `20261208150000_vitrine_vendas.sql`.
+
+### 18. Retorno em garantia de aparelho vendido
+- **Onde:** Aparelhos à venda › **Retornos em garantia** (ou "Abrir retorno em garantia" no aparelho, dentro do detalhe da venda). Numeração R0001 por conta. Só abre dentro da garantia da loja; garantia do fabricante conta como 90 dias (garantia legal). Imprime comprovante de **entrada** e de **saída**.
+- **Desfechos:** conserto (cliente aguarda: em conserto › pronto › entregue), **troca por outro aparelho** do estoque (garantia nova a partir da troca; cliente paga ou recebe a diferença, com forma de pagamento) ou **devolução do dinheiro** (só administrador ou com liberação). O aparelho levado na troca também pode voltar em garantia.
+- **Destino do aparelho que ficou com a loja:** volta ao estoque, **vitrine com defeito** (anúncio novo, preço menor, defeito na vitrine e no termo da próxima venda) ou **repasse** (só na vitrine do lojista, categoria Repasse). O defeito e o repasse também podem ser marcados à mão no cadastro do aparelho.
+- **Financeiro:** custos (peça, mão de obra, terceiro; podem ficar pendentes) e o dinheiro da troca/devolução entram no mês em que acontecem, como ajuste da venda: Relatórios, Painel, meta e comissão do vendedor. Não contam como venda nem atendimento. Venda com retorno não pode ser editada nem cancelada.
+- **Banco:** migração `20261209120000_vitrine_retornos.sql`.
+
 ---
 
 ## 🗄️ Estrutura do Banco de Dados (Supabase / PostgreSQL)

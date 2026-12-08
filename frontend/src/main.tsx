@@ -4,6 +4,7 @@ import './index.css'
 import { ativarEnterAvancaCampo } from './utils/enterAvancaCampo'
 import { codigoNaUrl } from './services/acompanhamento'
 import { codigoOrcamentoNaUrl } from './services/orcamentos'
+import { codigoLojistaNaUrl, rotaVitrineNaUrl } from './services/vitrine'
 
 // Sistema e página pública em arquivos separados: o cliente que abre o link de acompanhamento no
 // celular não baixa o sistema inteiro
@@ -11,6 +12,8 @@ const App = lazy(() => import('./App.tsx'))
 const AcompanhamentoPublico = lazy(() =>
   import('./pages/AcompanhamentoPublico').then((m) => ({ default: m.AcompanhamentoPublico }))
 )
+const VitrineCliente = lazy(() => import('./pages/vitrine/VitrineCliente').then((m) => ({ default: m.VitrineCliente })))
+const VitrineLojista = lazy(() => import('./pages/vitrine/VitrineLojista').then((m) => ({ default: m.VitrineLojista })))
 const OrcamentoPublico = lazy(() => import('./pages/OrcamentoPublico').then((m) => ({ default: m.OrcamentoPublico })))
 
 // Depois de um deploy novo, os arquivos das telas da versão antiga deixam de existir: quem estava com a
@@ -33,6 +36,9 @@ ativarEnterAvancaCampo()
 const codigoAcompanhamento = codigoNaUrl()
 // Orçamento enviado pelo WhatsApp (/orcamento/<código>): o cliente autoriza ou não o serviço, sem login
 const codigoOrcamento = codigoOrcamentoNaUrl()
+// Vitrine de aparelhos: cliente (/vitrine/<código>[/<aparelho>]) e lojista (/lojista/<código>), sem login
+const rotaVitrine = rotaVitrineNaUrl()
+const codigoLojista = codigoLojistaNaUrl()
 
 const CarregandoInicio = () => (
   <div className="min-h-dvh bg-[#080c14] flex items-center justify-center">
@@ -79,6 +85,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <AcompanhamentoPublico codigo={codigoAcompanhamento} />
         ) : codigoOrcamento ? (
           <OrcamentoPublico codigo={codigoOrcamento} />
+        ) : rotaVitrine ? (
+          <VitrineCliente codigo={rotaVitrine.codigo} idAnuncio={rotaVitrine.idAnuncio} />
+        ) : codigoLojista ? (
+          <VitrineLojista codigo={codigoLojista} />
         ) : (
           <App />
         )}

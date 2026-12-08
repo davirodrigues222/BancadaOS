@@ -1,6 +1,7 @@
 import { supabase } from './supabaseClient';
 import { buscarTodasAsLinhas } from './paginacao';
 import { MENSAGEM_SEM_PERMISSAO, ehRecusaDePermissao } from './errosBanco';
+import { obterIdLojaAtiva } from './lojaAtiva';
 
 // ==========================================
 // Estoque de peças (migração 20261108090000_estoque_pecas.sql).
@@ -22,6 +23,8 @@ export interface PecaEstoque {
   custo_medio: number | null;
   observacoes: string | null;
   atualizado_em: string;
+  /** Loja da peça (lojas conectadas dividem o estoque); sem loja = loja principal */
+  id_loja?: string | null;
 }
 
 export type TipoMovimento = 'ENTRADA' | 'AJUSTE' | 'SAIDA_OS' | 'ESTORNO_OS';
@@ -122,7 +125,7 @@ export interface DadosPeca {
 }
 
 export async function salvarPecaEstoque(dados: DadosPeca, idPeca?: string): Promise<string> {
-  const { data, error } = await supabase.rpc('salvar_peca_estoque', {
+  const args: Record<string, any> = {
     p_id_peca: idPeca ?? null,
     p_nome: dados.nome,
     p_codigo: dados.codigo,
@@ -133,7 +136,13 @@ export async function salvarPecaEstoque(dados: DadosPeca, idPeca?: string): Prom
     p_custo: dados.custo ?? null,
     p_quantidade_inicial: idPeca ? 0 : dados.quantidadeInicial ?? 0,
     p_observacoes: dados.observacoes,
-  });
+  };
+  // Peça nova entra na loja ativa do cabeçalho (sem a migração das lojas conectadas, chama sem a loja)
+  const idLoja = idPeca ? null : obterIdLojaAtiva();
+  let { data, error } = await supabase.rpc('salvar_peca_estoque', idLoja ? { ...args, p_id_loja: idLoja } : args);
+  if (error && idLoja && (error.code === 'PGRST202' || String(error.message || '').includes('p_id_loja'))) {
+    ({ data, error } = await supabase.rpc('salvar_peca_estoque', args));
+  }
   if (error) tratarErro(error, 'Não foi possível salvar a peça.');
   return String(data);
 }

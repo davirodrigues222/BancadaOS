@@ -9,7 +9,8 @@ import {
   listarLojas,
   salvarLoja,
 } from '../../services/cadastros';
-import { obterConfiguracoesLojaSincrono, salvarConfiguracoesLoja } from '../../services/api';
+import { obterConfiguracoesContaSincrono, salvarConfiguracoesLoja } from '../../services/api';
+import { reduzirLogo } from '../../utils/logo';
 import {
   AcoesLinha,
   AvisoTabelaAusente,
@@ -47,6 +48,10 @@ const FORM_VAZIO = {
   nome: '', cnpj: '', telefone: '', email: '',
   cep: '', logradouro: '', numero: '', bairro: '', cidade: '', uf: '',
   principal: false, ativo: true,
+  // Dados próprios (loja que não é a principal; a principal usa Configurações)
+  subtitulo: '', inscricaoEstadual: '', instagram: '', usarLogoPrincipal: true, logoUrl: '',
+  // Caixa: conectada (mesmo caixa de outra loja) ou separada (caixa próprio)
+  conectada: true, conectarCom: '',
 };
 type FormLoja = typeof FORM_VAZIO;
 type Erros = Partial<Record<keyof FormLoja, string>>;
@@ -61,6 +66,10 @@ function validar(f: FormLoja): Erros {
   if (f.principal && !f.ativo) e.ativo = 'A loja principal precisa estar ativa.';
   return e;
 }
+
+/** Lojas do mesmo caixa que a loja informada (sem ela). */
+const conectadasCom = (lojas: Loja[], l: Loja) =>
+  l.id_caixa ? lojas.filter((o) => o.id_loja !== l.id_loja && o.id_caixa === l.id_caixa) : [];
 
 const enderecoResumido = (l: Pick<Loja, 'logradouro' | 'numero' | 'bairro' | 'cidade' | 'uf'>) =>
   [
@@ -128,8 +137,17 @@ export const LojasCadastro: React.FC = () => {
     }
   };
 
+  // Caixa só aparece com a migração das lojas conectadas e quando há outra loja para conectar
+  const caixaDisponivel = lojas.some((l) => !!l.id_caixa);
+  const outrasLojas = lojas.filter((l) => l.id_loja !== editandoId);
+  const mostrarCaixa = caixaDisponivel && outrasLojas.length > 0;
+  const lojaPadraoConexao = (lojas.find((l) => l.principal) || lojas[0])?.id_loja || '';
+  const idConexao = outrasLojas.some((l) => l.id_loja === form.conectarCom)
+    ? form.conectarCom
+    : (outrasLojas.find((l) => l.principal) || outrasLojas[0])?.id_loja || '';
+
   const limpar = () => {
-    setForm({ ...FORM_VAZIO, principal: lojas.length === 0 });
+    setForm({ ...FORM_VAZIO, principal: lojas.length === 0, conectarCom: lojaPadraoConexao });
     setErros({});
     setEditandoId(null);
   };
@@ -138,7 +156,7 @@ export const LojasCadastro: React.FC = () => {
   // em Configurações › Dados da loja (aba removida), para não precisar redigitar
   useEffect(() => {
     if (editandoId || carregando || lojas.length > 0) return;
-    const cfg = obterConfiguracoesLojaSincrono();
+    const cfg = obterConfiguracoesContaSincrono();
     setForm((f) => ({
       ...f,
       principal: true,
@@ -162,6 +180,13 @@ export const LojasCadastro: React.FC = () => {
       uf: l.uf || '',
       principal: l.principal,
       ativo: l.ativo,
+      subtitulo: l.configuracoes?.subtitulo || '',
+      inscricaoEstadual: l.configuracoes?.inscricaoEstadual || '',
+      instagram: l.configuracoes?.instagram || '',
+      usarLogoPrincipal: l.configuracoes?.usarLogoPrincipal !== false,
+      logoUrl: l.configuracoes?.logoUrl || '',
+      conectada: conectadasCom(lojas, l).length > 0,
+      conectarCom: conectadasCom(lojas, l)[0]?.id_loja || lojas.find((o) => o.id_loja !== l.id_loja)?.id_loja || '',
     });
     setErros({});
     setEditandoId(l.id_loja);
@@ -189,6 +214,33 @@ export const LojasCadastro: React.FC = () => {
       principal: form.principal,
       ativo: form.ativo,
     };
+    // Loja que não é a principal: dados próprios (mantém mensagens, termos etc. já salvos nela)
+    if (!form.principal) {
+      const atualCfg = lojas.find((l) => l.id_loja === editandoId)?.configuracoes || {};
+      dados.configuracoes = {
+        ...atualCfg,
+        subtitulo: form.subtitulo.trim(),
+        inscricaoEstadual: form.inscricaoEstadual.trim(),
+        instagram: form.instagram.trim(),
+        usarLogoPrincipal: form.usarLogoPrincipal,
+        logoUrl: form.usarLogoPrincipal ? '' : form.logoUrl,
+      };
+    }
+
+    // Conectada: entra no caixa da loja escolhida. Separada: caixa novo (ou mantém o próprio, se já era separada).
+    if (mostrarCaixa) {
+      const atual = lojas.find((l) => l.id_loja === editandoId);
+      const alvo = outrasLojas.find((l) => l.id_loja === idConexao);
+      if (form.conectada) {
+        if (!alvo?.id_caixa) {
+          feedback.erro('Escolha a loja que vai dividir o caixa com esta.');
+          return;
+        }
+        dados.id_caixa = alvo.id_caixa;
+      } else if (!atual || conectadasCom(lojas, atual).length > 0) {
+        dados.id_caixa = crypto.randomUUID();
+      }
+    }
 
     setSalvando(true);
     try {
@@ -291,6 +343,78 @@ export const LojasCadastro: React.FC = () => {
           </div>
         </Secao>
 
+        {!form.principal && (
+          <Secao titulo="Dados próprios da loja">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+              <Campo label="Subtítulo / especialidade" className="md:col-span-5">
+                <input value={form.subtitulo} onChange={(e) => atualizar('subtitulo', e.target.value)} placeholder="Ex: Assistência técnica" className={inputCls()} />
+              </Campo>
+              <Campo label="Inscrição estadual / municipal" className="md:col-span-3">
+                <input value={form.inscricaoEstadual} onChange={(e) => atualizar('inscricaoEstadual', e.target.value)} autoComplete="off" className={inputCls()} />
+              </Campo>
+              <Campo label="Instagram" className="md:col-span-4">
+                <input value={form.instagram} onChange={(e) => atualizar('instagram', e.target.value.replace(/\s/g, ''))} placeholder="@sualoja" autoComplete="off" className={inputCls()} />
+              </Campo>
+            </div>
+            <div className="space-y-3">
+              <p className="text-sm font-bold text-zinc-200">Quer manter a mesma logo da loja principal?</p>
+              <FiltroSegmentado
+                valor={form.usarLogoPrincipal ? 'sim' : 'nao'}
+                onChange={(v) => atualizar('usarLogoPrincipal', v === 'sim')}
+                opcoes={[
+                  { valor: 'sim', label: 'Sim, mesma logo' },
+                  { valor: 'nao', label: 'Não, logo própria' },
+                ]}
+              />
+              {!form.usarLogoPrincipal && (
+                <div className="p-4 bg-[#080c14] border border-zinc-800/80 rounded-xl flex items-center gap-4">
+                  <div className="w-16 h-16 rounded-xl bg-[#0d131f] border border-blue-500/30 flex items-center justify-center overflow-hidden shrink-0">
+                    {form.logoUrl ? (
+                      <img src={form.logoUrl} alt="Logo da loja" className="w-full h-full object-contain p-1" />
+                    ) : (
+                      <span className="text-lg font-black text-blue-400">{(form.nome || 'L').charAt(0).toUpperCase()}</span>
+                    )}
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="px-4 py-2 bg-[#0c101a] hover:bg-zinc-800 border border-zinc-700/80 text-white rounded-xl text-xs font-semibold cursor-pointer transition">
+                        {form.logoUrl ? 'Trocar logo' : 'Enviar logo'}
+                        <input
+                          type="file"
+                          accept="image/png, image/jpeg"
+                          className="hidden"
+                          onChange={(e) => {
+                            const arquivo = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!arquivo) return;
+                            reduzirLogo(arquivo)
+                              .then((url) => atualizar('logoUrl', url))
+                              .catch((err: Error) => feedback.erro(err.message));
+                          }}
+                        />
+                      </label>
+                      {form.logoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => atualizar('logoUrl', '')}
+                          className="px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-400 rounded-xl text-xs font-semibold transition"
+                        >
+                          Remover logo
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-zinc-400">PNG ou JPG, até 2 MB. Sem logo, os documentos saem só com o nome da loja.</p>
+                  </div>
+                </div>
+              )}
+              <p className="text-[11px] text-zinc-500">
+                Link de avaliação do Google, WhatsApp da vitrine, mensagens e termos desta loja ficam em Configurações, com esta loja
+                ativa no topo.
+              </p>
+            </div>
+          </Secao>
+        )}
+
         <Secao titulo="Endereço">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
             <Campo label="CEP" erro={erros.cep} dica={buscandoCep ? 'Buscando endereço...' : 'Preenche o endereço automaticamente.'} className="md:col-span-2">
@@ -326,6 +450,59 @@ export const LojasCadastro: React.FC = () => {
             </Campo>
           </div>
         </Secao>
+
+        {mostrarCaixa && (
+          <Secao titulo="Caixa">
+            <div className="space-y-3">
+              <p className="text-sm font-bold text-zinc-200">
+                {editandoId ? 'Esta loja é conectada com outra loja?' : 'Esta nova loja vai ser conectada com uma loja existente?'}
+              </p>
+              <FiltroSegmentado
+                valor={form.conectada ? 'sim' : 'nao'}
+                onChange={(v) => atualizar('conectada', v === 'sim')}
+                opcoes={[
+                  { valor: 'sim', label: 'Sim, conectada (mesmo caixa)' },
+                  { valor: 'nao', label: 'Não, loja separada' },
+                ]}
+              />
+              {form.conectada ? (
+                <Campo label="Conectar com" className="max-w-sm">
+                  <select
+                    value={idConexao}
+                    onChange={(e) => atualizar('conectarCom', e.target.value)}
+                    className={inputCls()}
+                  >
+                    {outrasLojas.map((l) => {
+                      const grupo = conectadasCom(lojas, l).filter((o) => o.id_loja !== editandoId);
+                      return (
+                        <option key={l.id_loja} value={l.id_loja}>
+                          {l.nome}
+                          {grupo.length > 0 ? ` (já conectada com ${grupo.map((o) => o.nome).join(', ')})` : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </Campo>
+              ) : null}
+              <div className="rounded-xl border border-blue-500/25 bg-blue-500/10 px-4 py-3 text-xs text-zinc-300 leading-relaxed">
+                {form.conectada ? (
+                  <>
+                    <strong className="text-blue-400">Conectadas</strong> dividem o mesmo caixa: relatórios, painel, meta do mês,
+                    despesas, comissões, numeração das OS e estoque de peças são um só.
+                  </>
+                ) : (
+                  <>
+                    <strong className="text-blue-400">Separada</strong> tem caixa próprio: relatórios, painel, meta do mês, despesas,
+                    comissões, numeração das OS e estoque de peças só dela.
+                  </>
+                )}{' '}
+                Clientes, serviços, fornecedores, formas de pagamento, PIX e horário continuam valendo para todas as lojas; os dados
+                cadastrais, a logo e o Instagram são de cada loja.
+                {editandoId && ' Os lançamentos que esta loja já tem vão junto com ela para o caixa escolhido.'}
+              </div>
+            </div>
+          </Secao>
+        )}
 
         <Secao titulo="Status">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -382,6 +559,13 @@ export const LojasCadastro: React.FC = () => {
                     {l.principal && <Badge cor="azul">Principal</Badge>}
                   </div>
                   {l.cnpj && <p className="text-[11px] text-zinc-500 mt-0.5">{mascaraCnpj(l.cnpj)}</p>}
+                  {caixaDisponivel && lojas.length > 1 && (
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      {conectadasCom(lojas, l).length > 0
+                        ? `Conectada com ${conectadasCom(lojas, l).map((o) => o.nome).join(', ')}`
+                        : 'Separada (caixa próprio)'}
+                    </p>
+                  )}
                 </td>
                 <td className="px-4 sm:px-5 py-3 text-zinc-300 max-w-xs">
                   {enderecoResumido(l) || <span className="text-zinc-500">Não informado</span>}
