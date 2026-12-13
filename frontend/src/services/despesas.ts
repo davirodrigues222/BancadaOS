@@ -1,6 +1,6 @@
 import { supabase } from './supabaseClient';
 import { buscarTodasAsLinhas } from './paginacao';
-import { MENSAGEM_SEM_PERMISSAO, ehRecusaDePermissao, exigirLinhaAfetada } from './errosBanco';
+import { MENSAGEM_SEM_PERMISSAO, ehIndisponivel, ehRecusaDePermissao, exigirLinhaAfetada } from './errosBanco';
 import { obterIdLojaAtiva } from './lojaAtiva';
 
 // ==========================================
@@ -74,8 +74,9 @@ export async function listarDespesas(): Promise<Despesa[]> {
 export async function listarDespesasSeDisponivel(): Promise<Despesa[]> {
   try {
     return await listarDespesas();
-  } catch {
-    return [];
+  } catch (e) {
+    if (e instanceof DespesasAusenteError || ehIndisponivel(e)) return [];
+    throw e;
   }
 }
 

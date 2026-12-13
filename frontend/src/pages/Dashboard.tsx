@@ -72,7 +72,9 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
       listarAnuncios()
         .then(setAnunciosTodos)
         .catch(() => setAnunciosTodos([]));
-      listarRetornosSeDisponivel().then(setRetornosTodos);
+      listarRetornosSeDisponivel()
+        .then(setRetornosTodos)
+        .catch(() => setRetornosTodos([]));
     } catch (err: any) {
       console.error('Erro ao carregar Dashboard:', err);
       setErroCarregamento(err?.message || 'Verifique a conexão e tente novamente.');
@@ -85,7 +87,9 @@ export const Dashboard: React.FC<Props> = ({ onNavigate, onAbrirEstoque, session
     carregarOrdens();
     listarPecasEstoqueBaixo().then(setEstoqueBaixo);
     // Sem acesso financeiro o banco não devolve despesas: a lista vem vazia e o aviso não aparece
-    listarDespesasSeDisponivel().then((lista) => setDespesasVencidas(lista.filter((d) => situacaoDespesa(d) === 'VENCIDA')));
+    listarDespesasSeDisponivel()
+      .then((lista) => setDespesasVencidas(lista.filter((d) => situacaoDespesa(d) === 'VENCIDA')))
+      .catch(() => setDespesasVencidas([])); // só o aviso de vencidas: a falha não muda nenhum total
     carregarConfiguracoesLoja()
       .then(() => setVersaoConfig((v) => v + 1))
       .catch(() => {});

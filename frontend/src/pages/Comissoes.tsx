@@ -15,7 +15,7 @@ import {
   listarTecnicos,
   salvarConfigComissao,
 } from '../services/comissoes';
-import { type Despesa, criarDespesa, hojeISO, listarDespesasSeDisponivel } from '../services/despesas';
+import { type Despesa, criarDespesa, hojeISO, listarDespesas, listarDespesasSeDisponivel } from '../services/despesas';
 import { Badge, Carregando, FiltroSegmentado, PaginaCadastro, useFeedback } from '../components/cadastros/ui';
 import type { OrdemServico } from '../types';
 import { formatarValor } from '../utils/formatadores';
@@ -169,10 +169,22 @@ export const Comissoes: React.FC = () => {
     return despesas.some((d) => mesDe(d.data) === mes && d.descricao.trim().toLowerCase() === descricao);
   };
 
+  // Confere no banco (não na lista da tela, que pode ter falhado ao carregar ou estar desatualizada)
+  // se a comissão já foi lançada, para não duplicar a despesa
+  const conferirNaoLancada = async (descricao: string) => {
+    const atuais = filtrarCaixa(await listarDespesas());
+    setDespesas(atuais);
+    const alvo = descricao.trim().toLowerCase();
+    if (atuais.some((d) => mesDe(d.data) === mes && d.descricao.trim().toLowerCase() === alvo)) {
+      throw new Error('Esta comissão já foi lançada em Despesas.');
+    }
+  };
+
   const lancarDespesaVenda = async (g: ComissaoVendedor) => {
     if (g.total <= 0) return;
     setLancando(`venda-${g.id}`);
     try {
+      await conferirNaoLancada(descricaoDespesaComissaoVenda(nomeAtual(g.id, g.nome), nomeMes(mes)));
       await criarDespesa({
         descricao: descricaoDespesaComissaoVenda(nomeAtual(g.id, g.nome), nomeMes(mes)),
         categoria: 'Comissões',
@@ -197,6 +209,7 @@ export const Comissoes: React.FC = () => {
     if (g.total <= 0) return;
     setLancando(g.id);
     try {
+      await conferirNaoLancada(descricaoDespesaComissao(nomeAtual(g.id, g.nome), nomeMes(mes)));
       await criarDespesa({
         descricao: descricaoDespesaComissao(nomeAtual(g.id, g.nome), nomeMes(mes)),
         categoria: 'Comissões',

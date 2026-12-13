@@ -1,5 +1,5 @@
 import { supabase } from './supabaseClient';
-import { MENSAGEM_SEM_PERMISSAO, ehRecusaDePermissao } from './errosBanco';
+import { MENSAGEM_SEM_PERMISSAO, ehIndisponivel, ehRecusaDePermissao } from './errosBanco';
 import { buscarTodasAsLinhas } from './paginacao';
 import { type ConfiguracoesLojaIsolada, diaLocalDaData, modalidadeDaForma } from './api';
 import { type CondicaoAparelho, nomeAparelho } from './vitrine';
@@ -226,8 +226,9 @@ export async function listarVendas(): Promise<VendaVitrine[]> {
 export async function listarVendasSeDisponivel(): Promise<VendaVitrine[]> {
   try {
     return await listarVendas();
-  } catch {
-    return [];
+  } catch (e) {
+    if (e instanceof VendasAusenteError || ehIndisponivel(e)) return [];
+    throw e;
   }
 }
 

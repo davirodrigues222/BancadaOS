@@ -1,5 +1,5 @@
 import { supabase } from './supabaseClient';
-import { MENSAGEM_SEM_PERMISSAO, ehRecusaDePermissao } from './errosBanco';
+import { MENSAGEM_SEM_PERMISSAO, ehIndisponivel, ehRecusaDePermissao } from './errosBanco';
 import { buscarTodasAsLinhas } from './paginacao';
 
 // ==========================================
@@ -194,8 +194,9 @@ export async function listarRetornos(): Promise<RetornoVitrine[]> {
 export async function listarRetornosSeDisponivel(): Promise<RetornoVitrine[]> {
   try {
     return await listarRetornos();
-  } catch {
-    return [];
+  } catch (e) {
+    if (ehIndisponivel(e, [MENSAGEM_MIGRACAO_RETORNOS])) return [];
+    throw e;
   }
 }
 

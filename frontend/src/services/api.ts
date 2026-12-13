@@ -702,6 +702,9 @@ export function obterConfiguracoesLojaSincrono(userParam?: any): ConfiguracoesLo
  * Carrega as configurações da loja validando a autenticação e a autorização da conta no Supabase.
  * Bloqueia qualquer tentativa de consultar configurações de outro usuário (targetUserId divergente).
  */
+// Conta cujas configurações já vieram do banco nesta sessão: só depois disso é seguro gravar a linha inteira
+let contaConfigCarregada: string | null = null;
+
 export async function carregarConfiguracoesLoja(targetUserId?: string): Promise<ConfiguracoesLojaIsolada> {
   const { data: authData, error: authError } = await supabase.auth.getUser();
   const user = authData?.user || obterUsuarioAtivoSincrono();
@@ -723,7 +726,16 @@ export async function carregarConfiguracoesLoja(targetUserId?: string): Promise<
     .select('dados')
     .eq('conta_id', contaId)
     .maybeSingle();
-  if (error) return local; // tabela ainda não criada: segue com o cofre local / perfil do dono
+  if (error) {
+    // Tabela ainda não criada: segue com o cofre local / perfil do dono
+    if (error.code === 'PGRST205' || error.code === '42P01') {
+      contaConfigCarregada = contaId;
+      return local;
+    }
+    // Falha de rede ou do banco: não finge que carregou (salvar por cima apagaria as configurações reais)
+    throw new Error(traduzirErroBanco(error, 'Não foi possível carregar as configurações da loja.'));
+  }
+  contaConfigCarregada = contaId;
 
   if (linha?.dados && typeof linha.dados === 'object') {
     const daLoja = completarConfigLoja({ ...local, ...linha.dados, ownerUserId: contaId }, obterConfigPadraoConta(user));
@@ -769,6 +781,10 @@ export async function salvarConfiguracoesLoja(
   if (novaConfig.ownerUserId && novaConfig.ownerUserId !== contaId) {
     throw new Error('Acesso negado: tentativa de gravar configurações vinculadas a outro usuário.');
   }
+
+  // A linha do banco é regravada inteira: sem ter lido a versão atual, este aparelho apagaria o que
+  // outro login salvou (ou gravaria os valores padrão de um aparelho novo por cima dos da loja)
+  if (contaConfigCarregada !== contaId) await carregarConfiguracoesLoja();
 
   const configAtual = obterConfiguracoesContaSincrono(user);
   const temaEscolhido = normalizarTemaVisual(

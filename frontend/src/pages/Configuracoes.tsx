@@ -13,6 +13,7 @@ import {
   type TemaVisual,
 } from '../services/api';
 import { useFeedback } from '../components/cadastros/ui';
+import { AvisoErroCarregamento } from '../components/AvisoErroCarregamento';
 import { formatarValor, validarTelefone } from '../utils/formatadores';
 import { prepararLogoAnimacao } from '../utils/logoAnimacao';
 import type { SecaoCadastro, SecaoConfiguracao } from '../types';
@@ -48,6 +49,9 @@ export const Configuracoes: React.FC<Props> = ({ secao, onAbrirCadastro }) => {
   const aba = secao;
   const { pode } = useOperador();
   const [salvando, setSalvando] = useState(false);
+  // Configurações do banco ainda não carregadas (falha de rede): salvar agora gravaria dados antigos por cima
+  const [erroCarregamento, setErroCarregamento] = useState<string | null>(null);
+  const [tentativaCarga, setTentativaCarga] = useState(0);
   const feedback = useFeedback();
 
   // Meta mensal: editada como texto em R$ e gravada pela mesma função usada em Relatórios.
@@ -101,8 +105,13 @@ export const Configuracoes: React.FC<Props> = ({ secao, onAbrirCadastro }) => {
     };
     // Configurações da conta vindas do banco, com os dados da loja ativa por cima
     carregarConfiguracoesLoja()
-      .then(() => sincronizar(obterConfiguracoesLojaSincrono()))
-      .catch(() => sincronizar(obterConfiguracoesLojaSincrono()));
+      .then(() => {
+        if (ativo) setErroCarregamento(null);
+        sincronizar(obterConfiguracoesLojaSincrono());
+      })
+      .catch((err) => {
+        if (ativo) setErroCarregamento(err instanceof Error ? err.message : 'Não foi possível carregar as configurações da loja.');
+      });
 
     const aoAtualizar = () => sincronizar(obterConfiguracoesLojaSincrono());
     window.addEventListener('storage_configs_updated', aoAtualizar);
@@ -110,9 +119,13 @@ export const Configuracoes: React.FC<Props> = ({ secao, onAbrirCadastro }) => {
       ativo = false;
       window.removeEventListener('storage_configs_updated', aoAtualizar);
     };
-  }, []);
+  }, [tentativaCarga]);
 
   const handleSalvar = async () => {
+    if (erroCarregamento) {
+      feedback.erro('As configurações da loja não foram carregadas. Tente carregar de novo antes de salvar.');
+      return;
+    }
     // Os erros indicam a seção em vez de trocar de seção: cada seção pode exigir autorização própria
     if (!config.nomeLoja.trim()) {
       feedback.erro('Informe o nome fantasia em Configurações › Impressão.');
@@ -299,6 +312,10 @@ export const Configuracoes: React.FC<Props> = ({ secao, onAbrirCadastro }) => {
 
       <feedback.Feedback />
 
+      {erroCarregamento && (
+        <AvisoErroCarregamento mensagem={erroCarregamento} onTentarNovamente={() => setTentativaCarga((n) => n + 1)} />
+      )}
+
       {lojaPropria && ['loja', 'whatsapp', 'vitrine', 'avaliacoes', 'operacional', 'conta'].includes(aba) && (
         <p className="text-xs text-blue-400 p-3 rounded-xl bg-blue-500/10 border border-blue-500/25">
           Loja ativa: <strong>{lojaPropria.nome}</strong>. Dados cadastrais, logo, Instagram, link de avaliação, WhatsApp da vitrine,
@@ -368,7 +385,7 @@ export const Configuracoes: React.FC<Props> = ({ secao, onAbrirCadastro }) => {
               <button
                 type="button"
                 onClick={handleSalvar}
-                disabled={salvando || !alterado}
+                disabled={salvando || !alterado || !!erroCarregamento}
                 className="px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold rounded-xl text-xs transition shadow-md shadow-blue-600/20"
               >
                 {salvando ? 'Salvando...' : 'Salvar configurações'}
