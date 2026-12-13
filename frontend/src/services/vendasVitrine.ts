@@ -263,6 +263,10 @@ export interface NovoItemVenda {
   valor: number;
   garantia_dias: number;
   garantia_fabricante: boolean;
+  /** Custo corrigido na venda (só para quem vê custos; sem a chave, vale o custo do estoque). */
+  custo?: number;
+  /** Fornecedor corrigido na venda (vazio = sem fornecedor). */
+  id_fornecedor?: string | null;
 }
 
 export interface NovaTroca {

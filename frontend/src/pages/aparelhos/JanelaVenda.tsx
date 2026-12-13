@@ -6,7 +6,7 @@ import { useOperador } from '../../contexts/OperadorContext';
 import { useLojaAtiva } from '../../contexts/LojaAtivaContext';
 import { comAutorizacaoAdmin } from '../../services/acesso';
 import { diaLocalDaData, obterConfiguracoesLojaSincrono } from '../../services/api';
-import { type Cliente, criarClienteRapido, listarClientes } from '../../services/cadastros';
+import { type Cliente, type Fornecedor, criarClienteRapido, listarClientes } from '../../services/cadastros';
 import { listarTecnicos, tecnicosParaEscolha, type Tecnico } from '../../services/comissoes';
 import {
   type OpcaoPagamentoOS,
@@ -60,6 +60,9 @@ interface LinhaItem {
   valor: string;
   garantiaDias: string;
   fabricante: boolean;
+  /** Custo e fornecedor: vêm do estoque e podem ser corrigidos aqui (a unidade é atualizada ao salvar). */
+  custo: string;
+  idFornecedor: string;
 }
 
 interface LinhaTroca {
@@ -99,6 +102,7 @@ const botaoRemover = 'p-2 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-z
 export const JanelaVenda: React.FC<{
   anuncios: AnuncioVitrine[];
   unidades: UnidadeVitrine[];
+  fornecedores: Fornecedor[];
   /** Anúncio do card "Vender": já entra uma unidade dele no carrinho. */
   anuncioInicial?: AnuncioVitrine | null;
   /** Venda já registrada: a janela abre preenchida e salva as alterações. */
@@ -106,7 +110,7 @@ export const JanelaVenda: React.FC<{
   veCustos: boolean;
   onFechar: () => void;
   onVendido: (venda: { id_venda: string; numero: number; documento: DocumentoVenda }) => void;
-}> = ({ anuncios, unidades, anuncioInicial, vendaEditar, veCustos, onFechar, onVendido }) => {
+}> = ({ anuncios, unidades, fornecedores, anuncioInicial, vendaEditar, veCustos, onFechar, onVendido }) => {
   const { operador } = useOperador();
   const { lojas, lojaAtiva } = useLojaAtiva();
   const cfg = useMemo(() => obterConfiguracoesLojaSincrono(), []);
@@ -163,6 +167,8 @@ export const JanelaVenda: React.FC<{
         valor: formatarValor(i.valor),
         garantiaDias: String(i.garantia_dias),
         fabricante: i.garantia_fabricante,
+        custo: formatarValor(i.custo ?? 0),
+        idFornecedor: unidades.find((u) => u.id_unidade === i.id_unidade)?.id_fornecedor || '',
       }))
   );
   const [buscaAparelho, setBuscaAparelho] = useState('');
@@ -231,7 +237,7 @@ export const JanelaVenda: React.FC<{
   const itensSemEstoque = (ini?.itens || []).filter((i) => !i.id_unidade).length;
 
   // Valor e garantia padrão de uma unidade (cliente final ou lojista)
-  const padraoDaUnidade = (idUnidade: string, ehLojista: boolean): Omit<LinhaItem, 'chave' | 'id_unidade'> => {
+  const padraoDaUnidade = (idUnidade: string, ehLojista: boolean): Pick<LinhaItem, 'valor' | 'garantiaDias' | 'fabricante'> => {
     const a = anuncioPorId.get(unidadePorId.get(idUnidade)?.id_anuncio || '');
     const valor = a ? (ehLojista && a.venda_lojista && a.valor_lojista != null ? a.valor_lojista : a.valor_cliente) : 0;
     const g = garantiaPadrao(a?.condicao || 'SEMINOVO', ehLojista, cfg);
@@ -240,7 +246,17 @@ export const JanelaVenda: React.FC<{
 
   const adicionarUnidade = (idUnidade: string) => {
     if (itens.some((i) => i.id_unidade === idUnidade)) return;
-    setItens((atual) => [...atual, { chave: novaChave(), id_unidade: idUnidade, ...padraoDaUnidade(idUnidade, lojista) }]);
+    const u = unidadePorId.get(idUnidade);
+    setItens((atual) => [
+      ...atual,
+      {
+        chave: novaChave(),
+        id_unidade: idUnidade,
+        ...padraoDaUnidade(idUnidade, lojista),
+        custo: formatarValor(u?.custo ?? 0),
+        idFornecedor: u?.id_fornecedor || '',
+      },
+    ]);
     setBuscaAparelho('');
   };
 
@@ -330,7 +346,7 @@ export const JanelaVenda: React.FC<{
   const totalTroca = arred(trocas.reduce((s, t) => s + valorOuZero(t.valor), 0));
   const receber = arred(totalVenda - totalTroca);
   const totalExtras = arred(extras.reduce((s, e) => s + valorOuZero(e.valor), 0));
-  const custoAparelhos = arred(itens.reduce((s, i) => s + (unidadePorId.get(i.id_unidade)?.custo || 0), 0));
+  const custoAparelhos = arred(itens.reduce((s, i) => s + valorOuZero(i.custo), 0));
 
   const opcaoDe = (forma: string) => opcoes.find((o) => o.valor === forma);
   const ehCartao = (forma: string) => {
@@ -382,6 +398,10 @@ export const JanelaVenda: React.FC<{
       if (v == null || !(v > 0)) return 'Informe o valor de venda de cada aparelho.';
       const dias = Number(i.garantiaDias);
       if (!i.fabricante && (!Number.isInteger(dias) || dias < 0 || dias > 3650)) return 'Garantia inválida (de 0 a 3650 dias).';
+      if (veCustos) {
+        const c = lerValor(i.custo);
+        if (c != null && (!Number.isFinite(c) || c < 0)) return 'Custo inválido em um dos aparelhos.';
+      }
     }
     const d = lerValor(desconto);
     if (d != null && (!Number.isFinite(d) || d < 0 || d >= subtotal)) return 'O desconto precisa ser menor que o valor dos aparelhos.';
@@ -449,6 +469,9 @@ export const JanelaVenda: React.FC<{
             valor: valorOuZero(i.valor),
             garantia_dias: i.fabricante ? 0 : Number(i.garantiaDias) || 0,
             garantia_fabricante: i.fabricante,
+            id_fornecedor: i.idFornecedor || null,
+            // Quem não vê custos não manda o custo: fica o do estoque
+            ...(veCustos ? { custo: valorOuZero(i.custo) } : {}),
           })),
           trocas.map((t) => ({
             id_troca: t.id_troca,
@@ -622,7 +645,6 @@ export const JanelaVenda: React.FC<{
                             {a && ROTULO_CONDICAO[a.condicao]}
                             {u?.imei && ` · IMEI ${u.imei}`}
                             {u?.bateria != null && ` · Bateria ${u.bateria}%`}
-                            {veCustos && u?.custo != null && ` · Custo ${formatarMoeda(u.custo)}`}
                           </p>
                         </div>
                         <button type="button" aria-label="Remover aparelho" onClick={() => setItens((x) => x.filter((y) => y.chave !== i.chave))} className={botaoRemover}>
@@ -649,6 +671,30 @@ export const JanelaVenda: React.FC<{
                           </div>
                         )}
                       </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {veCustos && (
+                          <Campo label="Custo (R$)">
+                            <InputValor value={i.custo} onChange={(v) => alterarItem(i.chave, { custo: v })} className={inputCls()} />
+                          </Campo>
+                        )}
+                        <Campo label="Fornecedor" className={veCustos ? 'sm:col-span-2' : 'sm:col-span-3'}>
+                          <select value={i.idFornecedor} onChange={(e) => alterarItem(i.chave, { idFornecedor: e.target.value })} className={inputCls()}>
+                            <option value="">Sem fornecedor</option>
+                            {i.idFornecedor && !fornecedores.some((f) => f.id_fornecedor === i.idFornecedor) && (
+                              <option value={i.idFornecedor}>{u?.fornecedor_nome || 'Fornecedor atual'}</option>
+                            )}
+                            {fornecedores.map((f) => (
+                              <option key={f.id_fornecedor} value={f.id_fornecedor}>
+                                {f.nome}
+                              </option>
+                            ))}
+                          </select>
+                        </Campo>
+                      </div>
+                      {u &&
+                        ((veCustos && Math.abs(valorOuZero(i.custo) - (u.custo || 0)) > 0.009) || i.idFornecedor !== (u.id_fornecedor || '')) && (
+                          <p className="text-[11px] text-blue-400">O estoque deste aparelho também fica com o novo {veCustos ? 'custo e fornecedor' : 'fornecedor'} ao salvar.</p>
+                        )}
                     </div>
                   );
                 })}

@@ -655,6 +655,7 @@ export const Aparelhos: React.FC = () => {
         <JanelaVenda
           anuncios={anuncios}
           unidades={unidades}
+          fornecedores={fornecedores}
           anuncioInicial={venda.anuncio}
           vendaEditar={venda.editar}
           veCustos={veCustos}
