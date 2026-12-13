@@ -122,17 +122,23 @@ export const JanelaVenda: React.FC<{
 
   // Lojas onde a venda pode ser lançada (as que o operador pode usar)
   const lojasVenda = useMemo(() => lojasPermitidas.filter((l) => l.ativo), [lojasPermitidas]);
-  // Loja da venda: no card "Vender", a loja do aparelho; senão, a loja ativa. Na edição é a da venda (não muda).
+  // Loja da venda: na edição, a da venda; no card "Vender", a loja do aparelho; senão, a loja ativa
   const [idLojaEscolhida, setIdLojaEscolhida] = useState(() => {
+    if (ini) return ini.id_loja || '';
     const doAparelho = anuncioInicial?.id_loja;
     if (doAparelho && lojasVenda.some((l) => l.id_loja === doAparelho)) return doAparelho;
     return lojaAtiva?.id_loja || lojasVenda[0]?.id_loja || '';
   });
   useEffect(() => {
-    if (!idLojaEscolhida && lojaAtiva) setIdLojaEscolhida(lojaAtiva.id_loja);
-  }, [idLojaEscolhida, lojaAtiva]);
+    if (!ini && !idLojaEscolhida && lojaAtiva) setIdLojaEscolhida(lojaAtiva.id_loja);
+  }, [ini, idLojaEscolhida, lojaAtiva]);
   // Aparelhos disponíveis nas lojas do caixa da loja da venda
-  const lojaDaVenda = ini ? lojaDoRegistro(lojas, ini.id_loja) : lojas.find((l) => l.id_loja === idLojaEscolhida) || lojaAtiva;
+  const lojaDaVenda = lojas.find((l) => l.id_loja === idLojaEscolhida) || (ini ? lojaDoRegistro(lojas, ini.id_loja) : lojaAtiva);
+  // Opções do seletor: na edição, a loja atual da venda entra mesmo se não estiver entre as permitidas
+  const opcoesLoja = useMemo(
+    () => (lojaDaVenda && !lojasVenda.some((l) => l.id_loja === lojaDaVenda.id_loja) ? [lojaDaVenda, ...lojasVenda] : lojasVenda),
+    [lojaDaVenda, lojasVenda]
+  );
   const caixa = lojaDaVenda ? caixaDaLoja(lojaDaVenda) : null;
   const unidadesDaVenda = useMemo(() => new Set((ini?.itens || []).map((i) => i.id_unidade).filter(Boolean) as string[]), [ini]);
   const anuncioPorId = useMemo(() => new Map(anuncios.map((a) => [a.id_anuncio, a])), [anuncios]);
@@ -468,7 +474,8 @@ export const JanelaVenda: React.FC<{
       const resultado = await comAutorizacaoAdmin(tokenAdmin, () =>
         gravar(
           {
-            id_loja: ini ? ini.id_loja : lojaDaVenda?.id_loja || null,
+            // Na edição, sem trocar a loja, manda a loja original (mesmo vazia) para não mudar a venda de lugar
+            id_loja: ini && idLojaEscolhida === (ini.id_loja || '') ? ini.id_loja : lojaDaVenda?.id_loja || null,
             id_cliente: cliente.id_cliente,
             lojista,
             id_vendedor: vendedor || null,
@@ -548,7 +555,7 @@ export const JanelaVenda: React.FC<{
           <h3 className="text-base font-bold text-white">{ini ? `Editar venda ${numeroVenda(ini)}` : 'Nova venda de aparelho'}</h3>
           <p className="text-xs text-zinc-400 mt-0.5">
             {ini
-              ? `${lojaDaVenda ? `Caixa de ${lojaDaVenda.nome}. ` : ''}Aparelho que sair da venda volta ao estoque.`
+              ? `${lojaDaVenda ? `Caixa de ${lojaDaVenda.nome}. ` : ''}Aparelho que sair da venda volta ao estoque. Trocar a loja leva a venda para o caixa dela.`
               : `${lojaDaVenda ? `Entra no caixa de ${lojaDaVenda.nome}. ` : ''}Aparelhos das lojas deste caixa.`}
           </p>
         </div>
@@ -562,13 +569,9 @@ export const JanelaVenda: React.FC<{
           {/* Cliente */}
           {/* Loja */}
           <Secao titulo="Loja da venda">
-            {editando ? (
-              <p className="text-sm font-semibold text-zinc-200">
-                {lojaDaVenda?.nome || 'Sua loja'} <span className="text-[11px] font-normal text-zinc-500">· a loja não muda na edição</span>
-              </p>
-            ) : lojasVenda.length > 1 ? (
+            {opcoesLoja.length > 1 ? (
               <select value={lojaDaVenda?.id_loja || ''} onChange={(e) => trocarLojaVenda(e.target.value)} className={inputCls()}>
-                {lojasVenda.map((l) => (
+                {opcoesLoja.map((l) => (
                   <option key={l.id_loja} value={l.id_loja}>
                     {l.nome}
                   </option>
