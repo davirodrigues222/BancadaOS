@@ -987,7 +987,7 @@ export const Relatorios: React.FC<{ onAbrirDespesas?: () => void }> = ({ onAbrir
               role="dialog"
               aria-modal="true"
               aria-label={LISTAGEM_POR_ID[detalhamento].titulo}
-              className="w-full sm:max-w-5xl max-h-[92vh] sm:max-h-[88vh] flex flex-col bg-[#0c101a] border border-zinc-700/80 rounded-t-2xl sm:rounded-2xl shadow-2xl shadow-black/60 min-w-0"
+              className="w-full sm:max-w-5xl max-h-[92dvh] sm:max-h-[88dvh] flex flex-col bg-[#0c101a] border border-zinc-700/80 rounded-t-2xl sm:rounded-2xl shadow-2xl shadow-black/60 min-w-0"
             >
               {/* Cabeçalho fixo: título, abas e busca */}
               <div className="shrink-0 px-4 sm:px-6 pt-4 sm:pt-5 pb-4 border-b border-zinc-800/80 space-y-4">

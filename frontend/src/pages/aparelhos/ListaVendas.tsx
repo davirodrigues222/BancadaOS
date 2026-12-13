@@ -161,7 +161,7 @@ export const ListaVendas: React.FC<{
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-mono font-bold text-blue-400">{numeroVenda(v)}</span>
-                  <span className="text-sm font-bold text-white truncate">{v.cliente_nome}</span>
+                  <span className="text-sm font-bold text-white truncate min-w-0 max-w-full">{v.cliente_nome}</span>
                   {v.lojista && <Badge cor="azul">Lojista</Badge>}
                   {v.status === 'CANCELADA' && <Badge cor="vermelho">Cancelada</Badge>}
                   {v.retroativa && <Badge cor="cinza">Data passada</Badge>}
@@ -267,7 +267,7 @@ const DetalheVenda: React.FC<{
         </button>
       </div>
 
-      <div className="p-5 max-h-[65vh] overflow-y-auto space-y-5 text-sm">
+      <div className="p-5 max-h-[65dvh] overflow-y-auto space-y-5 text-sm">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Info rotulo="Cliente" valor={`${v.cliente_nome}${v.lojista ? ' (lojista)' : ''}`} extra={[v.cliente_whatsapp, v.cliente_documento].filter(Boolean).join(' · ')} />
           <Info rotulo="Vendedor" valor={v.vendedor_nome || '—'} extra={`Lançada por ${v.criado_por || '—'} em ${formatarDataHora(v.criado_em)}`} />
@@ -451,9 +451,9 @@ const DetalheVenda: React.FC<{
       </div>
 
       {!cancelando && (
-        <div className="p-5 border-t border-zinc-800/60 flex flex-wrap justify-end gap-2">
+        <div className="p-4 sm:p-5 border-t border-zinc-800/60 flex flex-wrap justify-end gap-2 max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center">
           {comRetorno && v.status === 'CONCLUIDA' && (
-            <p className="text-[11px] text-zinc-500 self-center mr-auto">Venda com retorno em garantia: não pode ser editada nem cancelada.</p>
+            <p className="text-[11px] text-zinc-500 self-center mr-auto basis-full sm:basis-auto">Venda com retorno em garantia: não pode ser editada nem cancelada.</p>
           )}
           {v.status === 'CONCLUIDA' && !comRetorno && (
             <button
@@ -497,6 +497,6 @@ const Info: React.FC<{ rotulo: string; valor: string; extra?: string }> = ({ rot
 const Linha: React.FC<{ rotulo: string; valor: string; forte?: boolean }> = ({ rotulo, valor, forte }) => (
   <div className="flex justify-between gap-2">
     <span className={forte ? 'text-zinc-200 font-semibold' : 'text-zinc-400'}>{rotulo}</span>
-    <span className={`tabular-nums ${forte ? 'text-white font-extrabold' : 'text-zinc-300'}`}>{valor}</span>
+    <span className={`tabular-nums shrink-0 whitespace-nowrap ${forte ? 'text-white font-extrabold' : 'text-zinc-300'}`}>{valor}</span>
   </div>
 );

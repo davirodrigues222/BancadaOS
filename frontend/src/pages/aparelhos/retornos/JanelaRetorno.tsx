@@ -349,7 +349,7 @@ export const JanelaRetorno: React.FC<{
         </button>
       </div>
 
-      <div className="p-5 max-h-[65vh] overflow-y-auto space-y-5 text-sm">
+      <div className="p-5 max-h-[65dvh] overflow-y-auto space-y-5 text-sm">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Info rotulo="Cliente" valor={r.cliente_nome} extra={r.cliente_whatsapp || undefined} />
           <Info
@@ -817,7 +817,7 @@ export const JanelaRetorno: React.FC<{
       </div>
 
       {!acao && (
-        <div className="p-5 border-t border-zinc-800/60 flex flex-wrap justify-end gap-2">
+        <div className="p-4 sm:p-5 border-t border-zinc-800/60 flex flex-wrap justify-end gap-2 max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center">
           <button type="button" onClick={() => onImprimir('ENTRADA')} className={botaoContorno}>
             <Printer size={14} /> Entrada
           </button>
@@ -897,6 +897,6 @@ const Info: React.FC<{ rotulo: string; valor: string; extra?: string }> = ({ rot
 const Linha: React.FC<{ rotulo: string; valor: string }> = ({ rotulo, valor }) => (
   <div className="flex justify-between gap-2">
     <span className="text-zinc-400">{rotulo}</span>
-    <span className="tabular-nums text-zinc-300">{valor}</span>
+    <span className="tabular-nums text-zinc-300 shrink-0 whitespace-nowrap">{valor}</span>
   </div>
 );

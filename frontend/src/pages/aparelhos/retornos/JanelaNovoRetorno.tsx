@@ -75,7 +75,7 @@ export const JanelaNovoRetorno: React.FC<{
         </button>
       </div>
 
-      <div className="p-5 max-h-[65vh] overflow-y-auto space-y-4 text-sm">
+      <div className="p-5 max-h-[65dvh] overflow-y-auto space-y-4 text-sm">
         {escolhido ? (
           <div className="p-3 bg-[#080c14] border border-zinc-800/80 rounded-xl flex items-start justify-between gap-3">
             <div className="min-w-0">

@@ -330,7 +330,7 @@ export const FormularioAparelho: React.FC<Props> = ({ anuncio, unidades, lojas, 
           salvar();
         }}
       >
-        <div className="p-5 max-h-[70vh] overflow-y-auto space-y-6">
+        <div className="p-5 max-h-[70dvh] overflow-y-auto space-y-6">
           {/* Aparelho */}
           <Secao titulo="Aparelho">
             <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
@@ -606,7 +606,7 @@ export const FormularioAparelho: React.FC<Props> = ({ anuncio, unidades, lojas, 
                       type="button"
                       onClick={() => removerFoto(i)}
                       aria-label="Remover foto"
-                      className="absolute top-1 right-1 p-1 rounded-md bg-black/70 text-white hover:bg-red-600 transition"
+                      className="absolute top-1 right-1 p-1.5 sm:p-1 rounded-md bg-black/70 text-white hover:bg-red-600 transition"
                     >
                       <X size={12} />
                     </button>
@@ -616,7 +616,7 @@ export const FormularioAparelho: React.FC<Props> = ({ anuncio, unidades, lojas, 
                         onClick={() => moverFoto(i, -1)}
                         disabled={i === 0}
                         aria-label="Mover para a esquerda"
-                        className="p-1 rounded-md bg-black/70 text-white disabled:opacity-0 transition"
+                        className="p-1.5 sm:p-1 rounded-md bg-black/70 text-white disabled:opacity-0 transition"
                       >
                         <ArrowLeft size={12} />
                       </button>
@@ -625,7 +625,7 @@ export const FormularioAparelho: React.FC<Props> = ({ anuncio, unidades, lojas, 
                         onClick={() => moverFoto(i, 1)}
                         disabled={i === fotos.length - 1}
                         aria-label="Mover para a direita"
-                        className="p-1 rounded-md bg-black/70 text-white disabled:opacity-0 transition"
+                        className="p-1.5 sm:p-1 rounded-md bg-black/70 text-white disabled:opacity-0 transition"
                       >
                         <ArrowRight size={12} />
                       </button>

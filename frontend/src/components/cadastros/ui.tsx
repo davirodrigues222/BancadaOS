@@ -227,13 +227,13 @@ export function FiltroSegmentado<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div className="flex bg-[#080c14] border border-zinc-800/80 rounded-xl p-0.5">
+    <div className="flex max-w-full overflow-x-auto no-scrollbar bg-[#080c14] border border-zinc-800/80 rounded-xl p-0.5">
       {opcoes.map((o) => (
         <button
           key={o.valor}
           type="button"
           onClick={() => onChange(o.valor)}
-          className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition ${
+          className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg text-[11px] font-semibold transition ${
             valor === o.valor ? 'bg-blue-600 text-white' : 'text-zinc-400 hover:text-white'
           }`}
         >
@@ -322,13 +322,19 @@ export const Modal: React.FC<{ onFechar: () => void; children: ReactNode; largur
     return () => window.removeEventListener('keydown', onKey);
   }, [onFechar]);
 
+  // No celular a janela sobe de baixo (folha) e ocupa no máximo a altura visível da tela: o cabeçalho e os
+  // botões do rodapé ficam sempre à vista e só o meio rola (regra .janela-painel no index.css).
+  // dvh e não vh: no Safari, 100vh é maior que a área visível quando a barra de endereço aparece.
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={onFechar}>
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/70 backdrop-blur-sm"
+      onClick={onFechar}
+    >
       <div
         role="dialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${largura} bg-[#0c101a] border border-zinc-800 rounded-2xl shadow-2xl overflow-hidden`}
+        className={`janela-painel w-full ${largura} flex flex-col max-h-[calc(100dvh-0.75rem)] sm:max-h-[calc(100dvh-2rem)] bg-[#0c101a] border border-zinc-800 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-y-auto overscroll-contain max-sm:pb-[env(safe-area-inset-bottom)]`}
       >
         {children}
       </div>
@@ -349,7 +355,7 @@ export const ModalDetalhes: React.FC<{
       <h3 className="text-base font-bold text-white">{titulo}</h3>
       {subtitulo && <div className="mt-1.5">{subtitulo}</div>}
     </div>
-    <div className="p-5 max-h-[60vh] overflow-y-auto space-y-4">
+    <div className="p-5 max-h-[60dvh] overflow-y-auto space-y-4">
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {itens.map(([label, valor]) => (
           <div key={label} className="p-3 bg-[#080c14] border border-zinc-800/80 rounded-xl min-w-0">

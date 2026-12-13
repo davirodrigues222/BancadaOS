@@ -261,7 +261,7 @@ export const VitrineCliente: React.FC<{ codigo: string; idAnuncio: string | null
                 <select
                   value={ordem}
                   onChange={(e) => setOrdem(e.target.value as Ordem)}
-                  className="w-full px-3 py-2 bg-[#0b0f16] border border-zinc-800 rounded-xl text-xs text-zinc-200 outline-none focus:border-blue-500"
+                  className="w-full col-span-2 sm:col-span-1 px-3 py-2 bg-[#0b0f16] border border-zinc-800 rounded-xl text-xs text-zinc-200 outline-none focus:border-blue-500"
                 >
                   <option value="recentes">Mais recentes</option>
                   <option value="menor">Menor preço</option>

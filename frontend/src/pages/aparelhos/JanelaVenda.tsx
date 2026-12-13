@@ -505,7 +505,7 @@ export const JanelaVenda: React.FC<{
         </button>
       </div>
 
-      <div className="max-h-[72vh] overflow-y-auto grid grid-cols-1 lg:grid-cols-3">
+      <div className="max-h-[72dvh] overflow-y-auto grid grid-cols-1 lg:grid-cols-3">
         <div className="lg:col-span-2 p-5 space-y-6">
           {/* Cliente */}
           <Secao titulo="Cliente">
@@ -783,12 +783,12 @@ export const JanelaVenda: React.FC<{
           <Secao titulo="Brindes e custos extras">
             {extras.map((e) => (
               <div key={e.chave} className="flex items-end gap-2">
-                <div className="flex-1">
+                <div className="flex-1 min-w-0">
                   <Campo label="Descrição">
                     <input value={e.descricao} maxLength={80} onChange={(ev) => alterarExtra(e.chave, { descricao: ev.target.value })} placeholder="Ex.: capinha e película" className={inputCls()} />
                   </Campo>
                 </div>
-                <div className="w-32">
+                <div className="w-28 sm:w-32 shrink-0">
                   <Campo label="Custo (R$)">
                     <InputValor value={e.valor} onChange={(v) => alterarExtra(e.chave, { valor: v })} className={inputCls()} />
                   </Campo>
@@ -1043,6 +1043,6 @@ export const JanelaVenda: React.FC<{
 const Linha: React.FC<{ rotulo: string; valor: string; forte?: boolean }> = ({ rotulo, valor, forte }) => (
   <div className="flex justify-between gap-2">
     <span className={forte ? 'text-zinc-200 font-semibold' : 'text-zinc-400'}>{rotulo}</span>
-    <span className={`tabular-nums ${forte ? 'text-white font-extrabold' : 'text-zinc-300'}`}>{valor}</span>
+    <span className={`tabular-nums shrink-0 whitespace-nowrap ${forte ? 'text-white font-extrabold' : 'text-zinc-300'}`}>{valor}</span>
   </div>
 );

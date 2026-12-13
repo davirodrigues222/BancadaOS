@@ -303,13 +303,13 @@ export const Comissoes: React.FC = () => {
       ) : (
         <>
           {/* ---------- Resumo ---------- */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {[
               { rotulo: 'Comissões do mês', valor: `R$ ${formatarValor(totalMes)}`, cor: 'text-emerald-400' },
               { rotulo: 'OS com técnico', valor: String(totalOS), cor: 'text-white' },
               { rotulo: 'OS sem técnico', valor: String(semTecnico.length), cor: semTecnico.length ? 'text-rose-400' : 'text-white' },
-            ].map((c) => (
-              <div key={c.rotulo} className="bg-[#0c101a] border border-zinc-800/80 rounded-2xl p-4 min-w-0">
+            ].map((c, i) => (
+              <div key={c.rotulo} className={`bg-[#0c101a] border border-zinc-800/80 rounded-2xl p-4 min-w-0 ${i === 0 ? 'col-span-2 sm:col-span-1' : ''}`}>
                 <span className="block text-[11px] font-bold text-zinc-400 uppercase tracking-wider truncate">{c.rotulo}</span>
                 <span className={`block text-lg sm:text-2xl font-extrabold mt-1 tabular-nums truncate ${c.cor}`}>{c.valor}</span>
               </div>

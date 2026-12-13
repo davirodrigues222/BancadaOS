@@ -138,7 +138,7 @@ export const DocumentosLegais: React.FC<{ inicial: DocumentoLegal; onFechar: () 
       <div
         role="dialog"
         aria-modal="true"
-        className="relative w-full max-w-2xl rounded-2xl border border-zinc-800 bg-[#0c101a] shadow-2xl"
+        className="relative w-full max-w-2xl max-h-[calc(100dvh-2rem)] flex flex-col rounded-2xl border border-zinc-800 bg-[#0c101a] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -149,7 +149,7 @@ export const DocumentosLegais: React.FC<{ inicial: DocumentoLegal; onFechar: () 
         >
           ✕
         </button>
-        <div className="flex gap-1 border-b border-zinc-800/60 p-3 pr-12">
+        <div className="flex shrink-0 gap-1 border-b border-zinc-800/60 p-3 pr-12">
           {(
             [
               ['termos', 'Termos de Uso'],
@@ -168,7 +168,7 @@ export const DocumentosLegais: React.FC<{ inicial: DocumentoLegal; onFechar: () 
             </button>
           ))}
         </div>
-        <div className="max-h-[65vh] space-y-4 overflow-y-auto p-5">
+        <div className="max-h-[65dvh] space-y-4 overflow-y-auto p-5">
           {aba === 'termos' ? <TermosDeUso /> : <PoliticaPrivacidade />}
           <p className="text-[11px] text-zinc-500">Atualizado em {ATUALIZADO_EM}.</p>
         </div>

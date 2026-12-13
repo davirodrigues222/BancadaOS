@@ -1066,7 +1066,7 @@ export const HistoricoServicos: React.FC = () => {
       {/* MODAL EDIÇÃO */}
       {osParaEditar && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 print:hidden">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-3xl overflow-hidden shadow-2xl max-h-[92vh] flex flex-col">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-3xl overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
             <div className="p-4 bg-zinc-950 border-b border-zinc-800 flex justify-between items-center">
               <h3 className="text-sm font-bold text-white">
                 Editar Ordem de Serviço{" "}
@@ -1660,7 +1660,7 @@ export const HistoricoServicos: React.FC = () => {
             aria-modal="true"
             aria-labelledby="titulo-pedido-avaliacao"
             onClick={(e) => e.stopPropagation()}
-            className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 w-full max-w-md space-y-4 shadow-2xl"
+            className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto space-y-4 shadow-2xl"
           >
             <div>
               <h3 id="titulo-pedido-avaliacao" className="text-base font-bold text-white">
@@ -1693,7 +1693,7 @@ export const HistoricoServicos: React.FC = () => {
       {/* MODAL EXCLUSÃO */}
       {osParaExcluir && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 print:hidden">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 w-full max-w-md space-y-5 shadow-2xl">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto space-y-5 shadow-2xl">
             <div className="flex items-center space-x-3 text-red-400">
               <TriangleAlert className="w-6 h-6 shrink-0" />
               <h3 className="text-lg font-bold text-white">

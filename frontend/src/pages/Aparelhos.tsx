@@ -392,16 +392,16 @@ export const Aparelhos: React.FC = () => {
       descricao="Estoque de celulares e as vitrines que você manda para clientes e lojistas."
       acoes={
         <>
-          <button type="button" onClick={() => setLinksAbertos(true)} className={botaoContorno}>
+          <button type="button" onClick={() => setLinksAbertos(true)} className={`${botaoContorno} flex-1 sm:flex-none whitespace-nowrap`}>
             <Link2 size={14} /> Links da vitrine
           </button>
-          <button type="button" onClick={() => setFormulario({ anuncio: null })} className={botaoContorno}>
+          <button type="button" onClick={() => setFormulario({ anuncio: null })} className={`${botaoContorno} flex-1 sm:flex-none whitespace-nowrap`}>
             <Plus size={14} /> Novo aparelho
           </button>
           <button
             type="button"
             onClick={() => setVenda({ anuncio: null })}
-            className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition flex items-center justify-center gap-2"
+            className="flex-1 sm:flex-none whitespace-nowrap px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition flex items-center justify-center gap-2"
           >
             <ShoppingCart size={14} /> Nova venda
           </button>
@@ -571,7 +571,7 @@ export const Aparelhos: React.FC = () => {
                       </div>
                     )}
                   </div>
-                  <div className="flex items-center justify-between gap-1 pt-2 border-t border-zinc-800/60">
+                  <div className="flex flex-wrap items-center justify-between gap-1 pt-2 border-t border-zinc-800/60">
                     <button
                       type="button"
                       onClick={() => setFormulario({ anuncio: a })}
@@ -598,7 +598,7 @@ export const Aparelhos: React.FC = () => {
                         <PackageCheck size={13} /> Voltar ao estoque
                       </button>
                     )}
-                    <div className="flex items-center gap-0.5">
+                    <div className="flex items-center gap-0.5 ml-auto">
                       {a.disponiveis > 0 && (
                         <button
                           type="button"

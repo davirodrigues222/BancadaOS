@@ -166,6 +166,29 @@ input[type="radio"]:focus-visible {
   textarea {
     font-size: 16px;
   }
+
+  /* No Safari do iPhone o campo de data/mês/hora ignora a largura e estoura a coluna (e some quando vazio) */
+  input[type="date"],
+  input[type="month"],
+  input[type="time"],
+  input[type="datetime-local"] {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+    min-height: 2.5rem;
+  }
+  input::-webkit-date-and-time-value {
+    text-align: left;
+  }
+}
+
+/* Janela (Modal de components/cadastros/ui.tsx): o painel é uma coluna com altura máxima da tela.
+   Quando o conteúdo vem dentro de um <form>, ele também vira coluna para o corpo rolável encolher
+   e o rodapé com os botões continuar à vista. */
+.janela-painel > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 /* Ocultar barra de rolagem em abas horizontais no mobile */

@@ -1973,7 +1973,7 @@ export const NovaOS: React.FC<Props> = ({ onNavigate }) => {
       {/* ================= MODAL: SUCESSO PÓS-CRIAÇÃO ================= */}
       {osCriadaSucesso && (
         <div className="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-[#0b0f19] border border-zinc-800 w-full max-w-md rounded-2xl p-6 shadow-2xl text-center space-y-5">
+          <div className="bg-[#0b0f19] border border-zinc-800 w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl p-6 shadow-2xl text-center space-y-5">
             <div className="w-14 h-14 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center text-2xl mx-auto shadow-lg shadow-emerald-500/10">
               ✓
             </div>

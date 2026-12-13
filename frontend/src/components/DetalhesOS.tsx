@@ -943,7 +943,7 @@ export const DetalhesOS: React.FC<Props> = ({
         <div
           ref={corpoRef}
           onClick={(e) => e.stopPropagation()}
-          className="bg-[#080c14] border border-zinc-800 rounded-2xl w-full max-w-6xl max-h-[94vh] overflow-y-auto shadow-2xl"
+          className="bg-[#080c14] border border-zinc-800 rounded-2xl w-full max-w-6xl max-h-[94dvh] overflow-y-auto shadow-2xl"
         >
           {cabecalhoLargo}
           <div className="px-8 pb-8 space-y-6">
