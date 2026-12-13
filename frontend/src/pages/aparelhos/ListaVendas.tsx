@@ -20,6 +20,8 @@ import {
 import { baixarCsv } from '../../utils/csv';
 import { ROTULO_STATUS_RETORNO, lucroMovimento, movimentosRetorno, numeroRetorno } from '../../services/retornosVitrine';
 import { type CandidatoRetorno, candidatosRetorno } from './retornos/candidatos';
+import { SeletorPeriodo } from './SeletorPeriodo';
+import { type Periodo, chavePeriodo, dentroDoPeriodo, rotuloPeriodo } from '../../utils/periodo';
 import { formatarDataHora, formatarMoeda } from '../../utils/formatadores';
 
 type FiltroStatus = 'CONCLUIDA' | 'CANCELADA' | 'TODAS';
@@ -36,7 +38,8 @@ export const ListaVendas: React.FC<{
   onVerRetorno: (idRetorno: string) => void;
 }> = ({ vendas: todas, veCustos, onImprimir, onAlterado, onEditar, onNovoRetorno, onVerRetorno }) => {
   const { filtrarCaixa } = useLojaAtiva();
-  const [mes, setMes] = useState(() => diaLocalDaData(new Date().toISOString()).slice(0, 7));
+  const mesAtual = useMemo(() => diaLocalDaData(new Date().toISOString()).slice(0, 7), []);
+  const [periodo, setPeriodo] = useState<Periodo>({ tipo: 'MES', mes: mesAtual });
   const [status, setStatus] = useState<FiltroStatus>('CONCLUIDA');
   const [busca, setBusca] = useState('');
   const [detalhe, setDetalhe] = useState<VendaVitrine | null>(null);
@@ -45,7 +48,7 @@ export const ListaVendas: React.FC<{
     const termo = busca.trim().toLowerCase();
     const termoImei = termo.replace(/[^a-z0-9]/g, '');
     return filtrarCaixa(todas).filter((v) => {
-      if (mes && v.data_venda.slice(0, 7) !== mes) return false;
+      if (!dentroDoPeriodo(v.data_venda, periodo)) return false;
       if (status !== 'TODAS' && v.status !== status) return false;
       if (!termo) return true;
       return (
@@ -53,7 +56,7 @@ export const ListaVendas: React.FC<{
         (termoImei.length >= 4 && v.itens.some((i) => (i.imei || '').toLowerCase().includes(termoImei)))
       );
     });
-  }, [todas, filtrarCaixa, mes, status, busca]);
+  }, [todas, filtrarCaixa, periodo, status, busca]);
 
   const resumo = useMemo(() => {
     const concluidas = vendas.filter((v) => v.status === 'CONCLUIDA');
@@ -67,7 +70,7 @@ export const ListaVendas: React.FC<{
 
   const exportar = () => {
     baixarCsv(
-      `vendas_aparelhos_${mes || 'todas'}.csv`,
+      `vendas_aparelhos_${chavePeriodo(periodo)}.csv`,
       [
         'Numero', 'Data', 'Status', 'Loja', 'Cliente', 'Lojista', 'Vendedor', 'Aparelhos', 'IMEIs', 'Subtotal', 'Desconto', 'Valor venda',
         'Troca', 'Forma pagamento', 'Taxas', 'Valor liquido', ...(veCustos ? ['Custo aparelhos', 'Brindes e extras', 'Lucro'] : []),
@@ -123,7 +126,7 @@ export const ListaVendas: React.FC<{
           placeholder="Buscar por nº, cliente, modelo ou IMEI"
           className={`${inputCls()} lg:max-w-xs`}
         />
-        <input type="month" value={mes} onChange={(e) => setMes(e.target.value)} className={`${inputCls()} w-auto`} aria-label="Mês" />
+        <SeletorPeriodo valor={periodo} mesAtual={mesAtual} onChange={setPeriodo} />
         <FiltroSegmentado<FiltroStatus>
           valor={status}
           onChange={setStatus}
@@ -147,7 +150,9 @@ export const ListaVendas: React.FC<{
         <div className="bg-[#0c101a] border border-zinc-800/80 rounded-2xl p-12 text-center space-y-3">
           <Receipt className="w-10 h-10 text-zinc-600 mx-auto" />
           <p className="text-sm font-bold text-white">Nenhuma venda encontrada</p>
-          <p className="text-xs text-zinc-400">Mude o mês, a busca ou os filtros.</p>
+          <p className="text-xs text-zinc-400">
+            {rotuloPeriodo(periodo)}: mude o período, a busca ou os filtros.
+          </p>
         </div>
       ) : (
         <div className="bg-[#0c101a] border border-zinc-800/80 rounded-2xl divide-y divide-zinc-800/60 overflow-hidden">
