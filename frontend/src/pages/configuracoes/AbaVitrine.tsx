@@ -268,6 +268,23 @@ const TransferenciaLojas: React.FC = () => {
   }, [permitido]);
 
   const daOrigem = anuncios.filter((a) => (a.id_loja || '') === origem && a.disponiveis > 0);
+  // Quantos aparelhos disponíveis em cada origem ('' = sem loja definida). Aparelho de loja desativada
+  // também aparece, para poder tirá-lo de lá.
+  const qtdPorOrigem = useMemo(() => {
+    const mapa = new Map<string, number>();
+    for (const a of anuncios) if (a.disponiveis > 0) mapa.set(a.id_loja || '', (mapa.get(a.id_loja || '') || 0) + 1);
+    return mapa;
+  }, [anuncios]);
+  const lojasInativas = useMemo(() => {
+    const ativas = new Set(lojas.map((l) => l.id_loja));
+    const mapa = new Map<string, string>();
+    for (const a of anuncios) if (a.disponiveis > 0 && a.id_loja && !ativas.has(a.id_loja)) mapa.set(a.id_loja, a.loja_nome || 'Loja');
+    return [...mapa].map(([id, nome]) => ({ id, nome: `${nome} (desativada)` }));
+  }, [anuncios, lojas]);
+  const nomeOrigem = (id: string) =>
+    id === '' ? 'Sem loja definida' : lojas.find((l) => l.id_loja === id)?.nome || lojasInativas.find((l) => l.id === id)?.nome || 'Loja';
+  const comQtd = (id: string, nome: string) => `${nome} (${qtdPorOrigem.get(id) || 0})`;
+  const outrasOrigens = [...qtdPorOrigem].filter(([id]) => id !== origem);
 
   const transferir = async () => {
     if (!destino || marcados.size === 0) return;
@@ -311,10 +328,15 @@ const TransferenciaLojas: React.FC = () => {
                 }}
                 className={inputCls()}
               >
-                <option value="">Sem loja definida</option>
+                <option value="">{comQtd('', 'Sem loja definida')}</option>
                 {lojas.map((l) => (
                   <option key={l.id_loja} value={l.id_loja}>
-                    {l.nome}
+                    {comQtd(l.id_loja, l.nome)}
+                  </option>
+                ))}
+                {lojasInativas.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {comQtd(l.id, l.nome)}
                   </option>
                 ))}
               </select>
@@ -335,7 +357,30 @@ const TransferenciaLojas: React.FC = () => {
           </div>
 
           {daOrigem.length === 0 ? (
-            <p className="text-xs text-zinc-500">Nenhum aparelho disponível nesta loja.</p>
+            <div className="text-xs text-zinc-500 space-y-1">
+              <p>Nenhum aparelho disponível em {nomeOrigem(origem)}.</p>
+              {outrasOrigens.length > 0 && (
+                <p>
+                  Os aparelhos disponíveis estão em:{' '}
+                  {outrasOrigens.map(([id, n], i) => (
+                    <React.Fragment key={id || 'sem-loja'}>
+                      {i > 0 && ', '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOrigem(id);
+                          setMarcados(new Set());
+                        }}
+                        className="font-bold text-blue-400 hover:underline"
+                      >
+                        {nomeOrigem(id)} ({n})
+                      </button>
+                    </React.Fragment>
+                  ))}
+                  .
+                </p>
+              )}
+            </div>
           ) : (
             <div className="max-h-72 overflow-y-auto divide-y divide-zinc-800/60 border border-zinc-800/80 rounded-xl bg-[#080c14]">
               {daOrigem.map((a) => (

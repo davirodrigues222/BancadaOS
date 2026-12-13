@@ -551,7 +551,7 @@ export const Aparelhos: React.FC = () => {
                       {a.vendidas > 0 && ` · ${a.vendidas} vendida${a.vendidas > 1 ? 's' : ''}`}
                       {a.em_garantia > 0 && ` · ${a.em_garantia} em garantia`}
                       {!!a.sem_estoque && ` · ${a.sem_estoque} sem estoque (guardada${a.sem_estoque > 1 ? 's' : ''})`}
-                      {lojas.length > 1 && a.loja_nome && ` · ${a.loja_nome}`}
+                      {lojas.length > 1 && ` · ${a.loja_nome || 'sem loja definida'}`}
                     </p>
                   </div>
                   {bateria && (

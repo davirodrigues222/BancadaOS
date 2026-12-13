@@ -337,6 +337,11 @@ export const FormularioAparelho: React.FC<Props> = ({ anuncio, unidades, lojas, 
               {lojas.length > 0 && (
                 <Campo label="Loja" className="sm:col-span-6" dica="Cada loja tem a própria vitrine.">
                   <select value={idLoja} onChange={(e) => setIdLoja(e.target.value)} className={inputCls()}>
+                    {/* Aparelho antigo, sem loja: mostra isso em vez de parecer que já está na primeira loja */}
+                    {!idLoja && <option value="">Sem loja definida (escolha a loja)</option>}
+                    {idLoja && !lojas.some((l) => l.id_loja === idLoja) && (
+                      <option value={idLoja}>{anuncio?.loja_nome || 'Loja'} (desativada)</option>
+                    )}
                     {lojas.map((l) => (
                       <option key={l.id_loja} value={l.id_loja}>
                         {l.nome}
